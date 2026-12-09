@@ -28,7 +28,7 @@ public sealed record IndexEntry(ITaskRecord Record, string Path, string Stamp);
 /// </summary>
 public sealed class LibraryIndex
 {
-    private const int CacheVersion = 2;
+    private const int CacheVersion = 3;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, IndexEntry> _byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _byPath = new(StringComparer.OrdinalIgnoreCase);
@@ -94,17 +94,20 @@ public sealed class LibraryIndex
     {
         lock (_gate)
         {
-            return _byId.TryGetValue(id, out var entry) ? entry.Record as T : null;
+            return _byId.TryGetValue(Key(KindOf(typeof(T)), id), out var entry) ? entry.Record as T : null;
         }
     }
 
-    public IndexEntry? Entry(string id)
+    /// <summary>A record by its kind and id (ids are unique per kind: MatDo numbers its projects, labels and tasks apart).</summary>
+    public IndexEntry? Entry(RecordKind kind, string id)
     {
         lock (_gate)
         {
-            return _byId.GetValueOrDefault(id);
+            return _byId.GetValueOrDefault(Key(kind, id));
         }
     }
+
+    public IndexEntry? Entry(ITaskRecord record) => Entry(KindOf(record), record.Id);
 
     public IndexEntry? EntryAt(string path)
     {
@@ -128,18 +131,19 @@ public sealed class LibraryIndex
     {
         lock (_gate)
         {
-            if (_byId.TryGetValue(record.Id, out var old))
+            var key = Key(KindOf(record), record.Id);
+            if (_byId.TryGetValue(key, out var old))
             {
                 _byPath.Remove(old.Path);
             }
 
-            if (_byPath.TryGetValue(path, out var other) && other != record.Id)
+            if (_byPath.TryGetValue(path, out var other) && other != key)
             {
                 _byId.Remove(other);
             }
 
-            _byId[record.Id] = new IndexEntry(record, path, stamp);
-            _byPath[path] = record.Id;
+            _byId[key] = new IndexEntry(record, path, stamp);
+            _byPath[path] = key;
             _version++;
         }
     }
@@ -156,11 +160,13 @@ public sealed class LibraryIndex
         }
     }
 
-    public void Remove(string id)
+    public void Remove(ITaskRecord record) => Remove(KindOf(record), record.Id);
+
+    public void Remove(RecordKind kind, string id)
     {
         lock (_gate)
         {
-            if (_byId.Remove(id, out var entry))
+            if (_byId.Remove(Key(kind, id), out var entry))
             {
                 _byPath.Remove(entry.Path);
                 _version++;
@@ -250,6 +256,10 @@ public sealed class LibraryIndex
         _ => RecordKind.Task,
     };
 
+    public static RecordKind KindOf(Type type) => type == typeof(TaskProject) ? RecordKind.Project : type == typeof(TaskLabel) ? RecordKind.Label : RecordKind.Task;
+
+    private static string Key(RecordKind kind, string id) => $"{(int)kind}:{id}";
+
     public static Type TypeOf(RecordKind kind) => kind switch
     {
         RecordKind.Project => typeof(TaskProject),
@@ -275,10 +285,10 @@ public sealed class LibraryIndex
         {
             try
             {
-                if (entry.Record.Deserialize(TypeOf(entry.Kind), LibraryFiles.Options) is ITaskRecord record && !_byId.ContainsKey(record.Id))
+                if (entry.Record.Deserialize(TypeOf(entry.Kind), LibraryFiles.Options) is ITaskRecord record && !_byId.ContainsKey(Key(entry.Kind, record.Id)))
                 {
-                    _byId[record.Id] = new IndexEntry(record, entry.Path, entry.Stamp);
-                    _byPath[entry.Path] = record.Id;
+                    _byId[Key(entry.Kind, record.Id)] = new IndexEntry(record, entry.Path, entry.Stamp);
+                    _byPath[entry.Path] = Key(entry.Kind, record.Id);
                 }
             }
             catch (JsonException)

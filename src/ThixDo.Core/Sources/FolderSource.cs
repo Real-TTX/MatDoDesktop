@@ -147,7 +147,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
             }
 
             // a copy of a file under another name (the id twice): the first path keeps it
-            if (index.Entry(record.Id) is { } other && !other.Path.Equals(path, StringComparison.OrdinalIgnoreCase) && seen.Contains(other.Path))
+            if (index.Entry(record) is { } other && !other.Path.Equals(path, StringComparison.OrdinalIgnoreCase) && seen.Contains(other.Path))
             {
                 Log.Warning($"List {Library.Id}: {path} has the id of {other.Path}, left out");
                 failed++;
@@ -228,7 +228,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
                 changed++;
             }
 
-            if (index.Entry(stray.Id) is { } entry)
+            if (index.Entry(stray) is { } entry)
             {
                 var batch = Path.Combine(LibraryLayout.TrashDirectory(RootOrThrow), AppClock.Now.ToString(TrashStampFormat, CultureInfo.InvariantCulture));
                 var source = LibraryLayout.ToLocal(RootOrThrow, entry.Path);
@@ -240,7 +240,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
                 }
 
                 Journal(new JournalEntry { Change = JournalChange.Deleted, Path = entry.Path, Id = stray.Id, Summary = "Zweiter Eingang: seine Aufgaben liegen jetzt im Eingang" });
-                index.Remove(stray.Id);
+                index.Remove(stray);
                 changed++;
             }
         }
@@ -310,7 +310,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     {
         var root = RootOrThrow;
         EnsureWritable();
-        var existing = index.Entry(record.Id);
+        var existing = index.Entry(record);
         long revision;
         if (existing is not null)
         {
@@ -364,7 +364,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         var root = RootOrThrow;
         foreach (var task in index.All<TaskItem>().Where(task => task.ProjectId == project.Id && !task.IsCompleted))
         {
-            if (index.Entry(task.Id) is not { } entry)
+            if (index.Entry(task) is not { } entry)
             {
                 continue;
             }
@@ -396,7 +396,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     {
         var root = RootOrThrow;
         EnsureWritable();
-        var entry = index.Entry(record.Id) ?? throw new BusinessException("Das gibt es in der Liste nicht mehr.");
+        var entry = index.Entry(record) ?? throw new BusinessException("Das gibt es in der Liste nicht mehr.");
         var batch = Path.Combine(LibraryLayout.TrashDirectory(root), AppClock.Now.ToString(TrashStampFormat, CultureInfo.InvariantCulture));
         var records = record switch
         {
@@ -407,7 +407,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
 
         foreach (var item in records)
         {
-            if (index.Entry(item.Id) is not { } itemEntry)
+            if (index.Entry(item) is not { } itemEntry)
             {
                 continue;
             }
@@ -421,7 +421,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
             }
 
             Journal(new JournalEntry { Change = JournalChange.Deleted, Path = itemEntry.Path, Id = item.Id, Summary = "In den Papierkorb gelegt" });
-            index.Remove(item.Id);
+            index.Remove(item);
         }
 
         RemoveEmptyTaskFolders(root);
@@ -542,7 +542,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         string? ProjectName(string id) => index.Find<TaskProject>(id)?.Name;
         var path = LibraryLayout.PathOf(record, ProjectName);
         var holder = index.EntryAt(path);
-        var takenOnDisk = holder is null && File.Exists(LibraryLayout.ToLocal(RootOrThrow, path)) && index.Entry(record.Id)?.Path.Equals(path, StringComparison.OrdinalIgnoreCase) != true;
+        var takenOnDisk = holder is null && File.Exists(LibraryLayout.ToLocal(RootOrThrow, path)) && index.Entry(record)?.Path.Equals(path, StringComparison.OrdinalIgnoreCase) != true;
         return (holder is not null && holder.Record.Id != record.Id) || takenOnDisk ? LibraryLayout.UniquePathOf(record, ProjectName) : path;
     }
 

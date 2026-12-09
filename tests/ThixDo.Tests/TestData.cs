@@ -73,7 +73,7 @@ internal sealed class TestData : IDisposable
         => TaskService.SaveAsync(TaskService.New() with { Content = content, ProjectId = projectId ?? ProjectService.Inbox()!.Id, DueDate = due, Recurrence = recurrence, ParentId = parentId }, null);
 
     /// <summary>The file of a record in the open folder list.</summary>
-    public static string FileOf(string id) => Path.Combine(LibraryService.CurrentRoot!, LibraryService.Session!.Index.Entry(id)!.Path.Replace('/', Path.DirectorySeparatorChar));
+    public static string FileOf(string id) => Path.Combine(LibraryService.CurrentRoot!, LibraryService.Session!.Index.Entry(RecordKind.Task, id)!.Path.Replace('/', Path.DirectorySeparatorChar));
 
     public string Path_(params string[] parts) => Path.Combine([Folder, .. parts]);
 

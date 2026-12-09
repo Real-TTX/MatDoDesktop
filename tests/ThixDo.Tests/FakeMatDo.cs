@@ -362,7 +362,8 @@ internal sealed class FakeMatDo : HttpMessageHandler
 
     private HttpResponseMessage SaveLabel(JsonObject body, string? id)
     {
-        var label = id is null ? new TaskLabel { Id = NextId() } : Labels[id];
+        // MatDo numbers every table on its own: label 1 and project 1 are two things
+        var label = id is null ? new TaskLabel { Id = (Labels.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) } : Labels[id];
         label = Apply(label, body) with { Revision = ++_revision, UpdatedAt = DateTimeOffset.UtcNow };
         Labels[label.Id] = label;
         return Answer(id is null ? HttpStatusCode.Created : HttpStatusCode.OK, label);

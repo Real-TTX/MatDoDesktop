@@ -144,12 +144,12 @@ internal sealed class MatDoSource : ITaskSource
 
         foreach (var record in changes.Projects.Cast<ITaskRecord>().Concat(changes.Labels).Concat(changes.Tasks))
         {
-            if (index.Entry(record.Id) is { } known && known.Record.Revision > record.Revision)
+            if (index.Entry(record) is { } known && known.Record.Revision > record.Revision)
             {
                 continue; // a record may come twice: the newer revision stays
             }
 
-            if (index.Entry(record.Id) is null)
+            if (index.Entry(record) is null)
             {
                 added++;
             }
@@ -163,9 +163,10 @@ internal sealed class MatDoSource : ITaskSource
 
         foreach (var deleted in changes.Deleted)
         {
-            if (index.Entry(deleted.Id) is not null)
+            var kind = deleted.Kind switch { "project" => RecordKind.Project, "label" => RecordKind.Label, _ => RecordKind.Task };
+            if (index.Entry(kind, deleted.Id) is not null)
             {
-                index.Remove(deleted.Id);
+                index.Remove(kind, deleted.Id);
                 removed++;
             }
         }
@@ -293,9 +294,9 @@ internal sealed class MatDoSource : ITaskSource
 
         var gone = record switch
         {
-            TaskItem task => [task.Id, .. TaskRules.DescendantsOf(task.Id, index.All<TaskItem>()).Select(child => child.Id)],
-            TaskProject project => [project.Id, .. index.All<TaskItem>().Where(task => task.ProjectId == project.Id).Select(task => task.Id)],
-            _ => new List<string> { record.Id },
+            TaskItem task => [task, .. TaskRules.DescendantsOf(task.Id, index.All<TaskItem>())],
+            TaskProject project => [project, .. index.All<TaskItem>().Where(task => task.ProjectId == project.Id)],
+            _ => new List<ITaskRecord> { record },
         };
 
         if (record.Id.StartsWith(LocalPrefix, StringComparison.Ordinal))
@@ -316,9 +317,9 @@ internal sealed class MatDoSource : ITaskSource
             }
         }
 
-        foreach (var id in gone)
+        foreach (var item in gone)
         {
-            index.Remove(id);
+            index.Remove(item);
         }
 
         index.Save();
@@ -581,7 +582,7 @@ internal sealed class MatDoSource : ITaskSource
                     if (change.TempId is { } temp)
                     {
                         ids[temp] = record.Id;
-                        index.Remove(temp);
+                        index.Remove(RecordKind.Task, temp);
                     }
 
                     Put(index, record);
@@ -601,7 +602,7 @@ internal sealed class MatDoSource : ITaskSource
                 Log.Warning($"MatDo list {Library.Id}: queued {change.Method} {change.Path} refused ({ex.Message}), dropped");
                 if (change.TempId is { } temp)
                 {
-                    index.Remove(temp);
+                    index.Remove(RecordKind.Task, temp);
                 }
             }
 
