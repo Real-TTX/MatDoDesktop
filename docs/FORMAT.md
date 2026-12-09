@@ -87,7 +87,7 @@ Einstellungen.json                                 the settings (keywords)
 
 Names are made safe for every file system (no `/ \ : * ? " < > |`, no dot or space at the end, at most 90 characters). **The identity of a record is
 the `id` inside the file, never its name or folder**: a renamed task, a task moved to another project, a project renamed (its task folder moves
-with it) – all move their files. A sub-task lies beside its parent (its `parentId` says where it belongs). There is no database in the list; each
+with it) – all move their files. A sub-task lies beside its parent (its `parentId` says where it belongs). A task whose project is not in the list lies in `Aufgaben/Ohne Projekt/`; a project folder of `Aufgaben/` without tasks is removed. There is no database in the list; each
 computer keeps an index as a cache, made again from the files at any time.
 
 A save writes the file atomically, then appends a journal line of THIS device:

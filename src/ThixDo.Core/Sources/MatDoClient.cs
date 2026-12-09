@@ -1,0 +1,400 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ThixDo.Core.Files;
+using ThixDo.Core.Infrastructure;
+using ThixDo.Core.Models;
+using ThixDo.Core.Platform;
+
+namespace ThixDo.Core.Sources;
+
+/// <summary>What <c>GET me</c> answers: the person, their day and keywords, what the server can.</summary>
+public sealed record MatDoMe
+{
+    public string Id { get; init; } = "";
+
+    public string Name { get; init; } = "";
+
+    public string? Email { get; init; }
+
+    public string? TimeZone { get; init; }
+
+    public string? Language { get; init; }
+
+    public DateOnly? Today { get; init; }
+
+    public Dictionary<string, List<string>>? Keywords { get; init; }
+
+    public List<string> Features { get; init; } = [];
+}
+
+/// <summary>A deleted record of the change feed.</summary>
+public sealed record MatDoDeleted(string Kind, string Id);
+
+/// <summary>The change feed (<c>GET changes?since=</c>): the records changed after the cursor, the deleted ones, whether it is everything.</summary>
+public sealed record MatDoChanges
+{
+    public bool Full { get; init; }
+
+    public List<TaskProject> Projects { get; init; } = [];
+
+    public List<TaskLabel> Labels { get; init; } = [];
+
+    public List<TaskItem> Tasks { get; init; } = [];
+
+    public ListSettings? Settings { get; init; }
+
+    public List<MatDoDeleted> Deleted { get; init; } = [];
+
+    public string Cursor { get; init; } = "";
+}
+
+/// <summary>The start of the sign-in of this computer in the browser (<c>POST device/start</c>).</summary>
+public sealed record MatDoDeviceStart(string DeviceCode, string UserCode, string VerificationUrl, int Interval, int ExpiresIn);
+
+/// <summary>What <c>POST device/poll</c> gives once the person allowed this computer: its token (<c>mdo_…</c>) and whose it is.</summary>
+public sealed record MatDoDeviceToken(string Token, string? AccountName);
+
+/// <summary>What <c>POST parse</c> answers.</summary>
+internal sealed record MatDoParse
+{
+    public string Content { get; init; } = "";
+
+    public DateOnly? DueDate { get; init; }
+
+    [System.Text.Json.Serialization.JsonConverter(typeof(ShortTimeConverter))]
+    public TimeOnly? DueTime { get; init; }
+
+    public string? Recurrence { get; init; }
+
+    public string? RecurrenceText { get; init; }
+
+    public int? Priority { get; init; }
+
+    public string? ProjectId { get; init; }
+
+    public string? ProjectName { get; init; }
+
+    public string? SectionId { get; init; }
+
+    public string? SectionName { get; init; }
+
+    public List<string> Labels { get; init; } = [];
+
+    public DateOnly? DeadlineDate { get; init; }
+
+    public string? Description { get; init; }
+
+    public List<MatDoMark> Marks { get; init; } = [];
+}
+
+internal sealed record MatDoMark(int Start, int Length, string Kind);
+
+/// <summary>An error of MatDo's API (<c>{ "error", "message", "field" }</c>).</summary>
+internal sealed record MatDoError(string? Error, string? Message, string? Field);
+
+/// <summary>MatDo does not know the record, or the person may not see it (404).</summary>
+internal sealed class MatDoNotFoundException() : Exception("not found");
+
+/// <summary>
+/// The HTTP client of MatDo's API for apps (<c>/api/apps/v1</c>, docs/MATDO-API.md) with the token of this computer. The bodies are ThixDo's format
+/// (<see cref="LibraryFiles.Options"/>). An unreachable server is a <see cref="StorageException"/> (<see cref="StorageErrorKind.Unreachable"/>), a token MatDo
+/// does not know (401) one of <see cref="StorageErrorKind.Authentication"/>; what MatDo refuses is a <see cref="BusinessException"/> at its field.
+/// </summary>
+internal sealed class MatDoClient : IDisposable
+{
+    public const string BasePath = "/api/apps/v1";
+
+    /// <summary>The name of this app in MatDo's list of connected apps.</summary>
+    public const string ClientId = "thixdo";
+
+    private readonly HttpClient _http;
+
+    private MatDoClient(HttpClient http) => _http = http;
+
+    /// <summary>Lets the tests answer in place of a server.</summary>
+    internal static Func<HttpMessageHandler>? HandlerForTests { get; set; }
+
+    public static MatDoClient Create(string serverUrl, string? token, TimeSpan? timeout = null)
+    {
+        var http = new HttpClient(HandlerForTests?.Invoke() ?? new HttpClientHandler(), disposeHandler: true)
+        {
+            BaseAddress = new Uri(serverUrl.TrimEnd('/') + BasePath + "/"),
+            Timeout = timeout ?? TimeSpan.FromSeconds(30),
+        };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"ThixDo/{AppInfo.BuildNumber}");
+        if (!string.IsNullOrEmpty(token))
+        {
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return new MatDoClient(http);
+    }
+
+    // ---- Sign-in -----------------------------------------------------------------------------------------------------
+
+    /// <summary>Starts the sign-in of this computer: MatDo answers a code that the person confirms in the browser.</summary>
+    public async Task<MatDoDeviceStart> StartDeviceSignInAsync(string deviceName, CancellationToken cancellationToken)
+    {
+        using var response = await PostAnonymousAsync("device/start", new { client = ClientId, deviceName }, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+        {
+            throw new StorageException(StorageErrorKind.Unknown, "Dieser MatDo kennt die Anmeldung von Apps noch nicht – er braucht ein Update.");
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await ReadErrorAsync(response, cancellationToken);
+            throw new StorageException(StorageErrorKind.Unknown, error?.Message is { Length: > 0 } message ? $"MatDo: {message}" : $"MatDo hat die Anmeldung abgelehnt ({(int)response.StatusCode}).");
+        }
+
+        var start = await ReadAsync<MatDoDeviceStart>(response, cancellationToken);
+        return string.IsNullOrEmpty(start.DeviceCode) || string.IsNullOrEmpty(start.VerificationUrl)
+            ? throw new StorageException(StorageErrorKind.Unknown, "MatDo hat etwas geantwortet, das ThixDo nicht lesen kann (ist es wirklich MatDo?).")
+            : start;
+    }
+
+    /// <summary>The token of this computer once the person allowed it in the browser; null while it waits (428).</summary>
+    public async Task<MatDoDeviceToken?> PollDeviceSignInAsync(string deviceCode, CancellationToken cancellationToken)
+    {
+        using var response = await PostAnonymousAsync("device/poll", new { deviceCode }, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.PreconditionRequired or HttpStatusCode.Accepted)
+        {
+            return null;
+        }
+
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            return null; // asked too often: the next round
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await ReadErrorAsync(response, cancellationToken);
+            throw new StorageException(StorageErrorKind.Authentication, error?.Error switch
+            {
+                "access_denied" => "Die Anmeldung wurde in MatDo abgelehnt.",
+                "expired_token" => "Die Anmeldung ist abgelaufen oder schon erledigt. Bitte noch einmal.",
+                _ when !string.IsNullOrWhiteSpace(error?.Message) => $"MatDo: {error.Message}",
+                _ => "Die Anmeldung wurde abgelehnt oder ist abgelaufen. Bitte noch einmal.",
+            });
+        }
+
+        var token = await ReadAsync<MatDoDeviceToken>(response, cancellationToken);
+        return token.Token?.StartsWith("mdo_", StringComparison.Ordinal) == true
+            ? token
+            : throw new StorageException(StorageErrorKind.Unknown, "MatDo hat keinen gültigen Zugang geschickt.");
+    }
+
+    // ---- Calls -------------------------------------------------------------------------------------------------------
+
+    public Task<MatDoMe> MeAsync(CancellationToken cancellationToken) => SendAsync<MatDoMe>(HttpMethod.Get, "me", null, cancellationToken);
+
+    public Task<MatDoChanges> ChangesAsync(string? cursor, CancellationToken cancellationToken) =>
+        SendAsync<MatDoChanges>(HttpMethod.Get, string.IsNullOrEmpty(cursor) ? "changes" : $"changes?since={Uri.EscapeDataString(cursor)}", null, cancellationToken);
+
+    public Task<List<ProjectMember>> MembersAsync(string projectId, CancellationToken cancellationToken) =>
+        SendAsync<List<ProjectMember>>(HttpMethod.Get, $"projects/{Uri.EscapeDataString(projectId)}/members", null, cancellationToken);
+
+    public Task<MatDoParse> ParseAsync(string text, CancellationToken cancellationToken) =>
+        SendAsync<MatDoParse>(HttpMethod.Post, "parse", new JsonObject { ["text"] = text }, cancellationToken);
+
+    /// <summary>A call with a JSON body (or none) that answers a record.</summary>
+    public Task<T> SendAsync<T>(HttpMethod method, string path, JsonNode? body, CancellationToken cancellationToken)
+        => SendAsync<T>(method, path, body?.ToJsonString(LibraryFiles.Options), cancellationToken);
+
+    /// <summary>A call that answers a record or nothing (204): the JSON of the answer, null for none.</summary>
+    public async Task<JsonElement?> SendForAnswerAsync(HttpMethod method, string path, JsonNode? body, CancellationToken cancellationToken)
+    {
+        using var response = await SendRawAsync(Request(method, path, body?.ToJsonString(LibraryFiles.Options)), cancellationToken);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.Clone();
+        }
+        catch (JsonException ex)
+        {
+            throw new StorageException(StorageErrorKind.Unknown, "MatDo hat etwas geantwortet, das ThixDo nicht lesen kann (ist es wirklich MatDo?).", ex);
+        }
+    }
+
+    /// <summary>A call whose answer is not needed (204, or a record that the next change feed brings).</summary>
+    public async Task SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken cancellationToken)
+    {
+        using var response = await SendRawAsync(Request(method, path, body?.ToJsonString(LibraryFiles.Options)), cancellationToken);
+    }
+
+    /// <summary>
+    /// The Server-Sent Events of MatDo (<c>GET events</c>): yields once per <c>event: changed</c> until the stream ends or <paramref name="cancellationToken"/>
+    /// stops it (MatDo pings every 25 s).
+    /// </summary>
+    public async IAsyncEnumerable<string> EventsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "events");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new StorageException(StorageErrorKind.Unreachable, $"MatDo ist nicht erreichbar ({ex.Message}).", ex);
+        }
+
+        using (response)
+        {
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                throw new StorageException(StorageErrorKind.Authentication, SignedOutMessage);
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                yield break;
+            }
+
+            using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var line = await reader.ReadLineAsync(cancellationToken);
+                if (line is null)
+                {
+                    yield break;
+                }
+
+                if (line.StartsWith("event:", StringComparison.Ordinal))
+                {
+                    yield return line[6..].Trim();
+                }
+            }
+        }
+    }
+
+    public void Dispose() => _http.Dispose();
+
+    public const string SignedOutMessage = "MatDo kennt dieses Gerät nicht mehr (abgemeldet oder getrennt). Melde die Liste unter „Listen“ wieder an.";
+
+    private static HttpRequestMessage Request(HttpMethod method, string path, string? json)
+    {
+        var request = new HttpRequestMessage(method, path);
+        if (json is not null)
+        {
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        }
+
+        return request;
+    }
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, string? json, CancellationToken cancellationToken)
+    {
+        using var response = await SendRawAsync(Request(method, path, json), cancellationToken);
+        return await ReadAsync<T>(response, cancellationToken);
+    }
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        try
+        {
+            return JsonSerializer.Deserialize<T>(text, LibraryFiles.Options) ?? throw new StorageException(StorageErrorKind.Unknown, "MatDo hat eine leere Antwort geschickt.");
+        }
+        catch (JsonException ex)
+        {
+            throw new StorageException(StorageErrorKind.Unknown, "MatDo hat etwas geantwortet, das ThixDo nicht lesen kann (ist es wirklich MatDo?).", ex);
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendRawAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            using (request)
+            {
+                response = await _http.SendAsync(request, cancellationToken);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new StorageException(StorageErrorKind.Unreachable, $"MatDo ist nicht erreichbar ({ex.Message}).", ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new StorageException(StorageErrorKind.Unreachable, "MatDo antwortet nicht.", ex);
+        }
+
+        if (response.IsSuccessStatusCode)
+        {
+            return response;
+        }
+
+        using (response)
+        {
+            var error = await ReadErrorAsync(response, cancellationToken);
+            throw response.StatusCode switch
+            {
+                HttpStatusCode.NotFound => new MatDoNotFoundException(),
+                HttpStatusCode.Unauthorized => new StorageException(StorageErrorKind.Authentication, SignedOutMessage),
+                HttpStatusCode.Forbidden => new BusinessException(error?.Error == "forbidden" || string.IsNullOrWhiteSpace(error?.Message) ? "Das darf in MatDo nur, wer das Team-Projekt verwaltet." : error!.Message!),
+                HttpStatusCode.TooManyRequests => new StorageException(StorageErrorKind.Unreachable, "MatDo bremst: zu viele Anfragen. Gleich noch einmal."),
+                >= HttpStatusCode.InternalServerError => new StorageException(StorageErrorKind.Unreachable, $"MatDo hat einen Fehler ({(int)response.StatusCode})."),
+                _ => new BusinessException(German(error), FieldOf(error?.Field)),
+            };
+        }
+    }
+
+    private async Task<HttpResponseMessage> PostAnonymousAsync(string path, object body, CancellationToken cancellationToken)
+    {
+        using var request = Request(HttpMethod.Post, path, JsonSerializer.Serialize(body, body.GetType(), LibraryFiles.Options));
+        request.Headers.Authorization = null;
+        try
+        {
+            return await _http.SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new StorageException(StorageErrorKind.Unreachable, $"MatDo ist nicht erreichbar ({ex.Message}).", ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new StorageException(StorageErrorKind.Unreachable, "MatDo antwortet nicht.", ex);
+        }
+    }
+
+    private static async Task<MatDoError?> ReadErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<MatDoError>(await response.Content.ReadAsStringAsync(cancellationToken), LibraryFiles.Options);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A field MatDo names (<c>content</c>) as the forms here name it (<c>Content</c>).</summary>
+    private static string? FieldOf(string? field) => string.IsNullOrEmpty(field) ? null : char.ToUpperInvariant(field[0]) + field[1..];
+
+    /// <summary>The refusals ThixDo knows in German; any other one as MatDo wrote it (in the person's language).</summary>
+    private static string German(MatDoError? error) => error?.Error switch
+    {
+        "inbox" => "Den Eingang kann man nicht umbenennen, verschieben, archivieren oder löschen.",
+        "cannot_reopen" => "Das lässt sich nicht mehr zurücknehmen – die Aufgabe wurde seitdem verschoben.",
+        "invalid_body" => "MatDo hat die Anfrage nicht verstanden (ist ThixDo zu alt?).",
+        null => "MatDo hat das abgelehnt.",
+        _ when !string.IsNullOrWhiteSpace(error.Message) => error.Message!,
+        _ => $"MatDo hat das abgelehnt ({error.Error}).",
+    };
+}

@@ -1,0 +1,114 @@
+#!/bin/sh
+# Packs a published macOS build into ThixDo.app, a zip (for the update of installed versions) and a disk image
+# (for the first installation: drag ThixDo into "Programme").
+#
+#   scripts/package-macos.sh <publish folder> <rid: osx-arm64|osx-x64> <version> <build number> <output folder>
+#
+# Out: ThixDo-macOS-<arch>.zip and ThixDo-macOS-<arch>.dmg.
+#
+# Runs on macOS (iconutil, codesign, ditto, hdiutil). The app has a window and a Dock icon and keeps a menu bar icon.
+# Without an Apple Developer ID the app is signed ad hoc (needed on Apple Silicon); Gatekeeper then asks once
+# (right click > Öffnen, or System Settings > Privacy & Security). A library in a protected folder (Pictures, Desktop, Documents,
+# external and network volumes) asks for access once; "Festplattenvollzugriff" lets ThixDo reach everything.
+set -eu
+
+publish="$1"
+rid="$2"
+version="$3"
+build="$4"
+out="$5"
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+arch="${rid#osx-}"
+major=$(sed -n 's:.*<ThixDoMajor>\(.*\)</ThixDoMajor>.*:\1:p' "$root/Directory.Build.props")
+minor=$(sed -n 's:.*<ThixDoMinor>\(.*\)</ThixDoMinor>.*:\1:p' "$root/Directory.Build.props")
+work="$(mktemp -d)"
+app="$work/ThixDo.app"
+
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out"
+cp -R "$publish/." "$app/Contents/MacOS/"
+chmod +x "$app/Contents/MacOS/ThixDo"
+
+# App icon from the rendered branding (tools/render-icons.js): the macOS variant keeps Apple's margin around the tile.
+iconset="$work/ThixDo.iconset"
+mkdir -p "$iconset"
+for size in 16 32 128 256 512; do
+  cp "$root/branding/png/thixdo-mac-${size}.png" "$iconset/icon_${size}x${size}.png"
+  double=$((size * 2))
+  cp "$root/branding/png/thixdo-mac-${double}.png" "$iconset/icon_${size}x${size}@2x.png"
+done
+iconutil -c icns "$iconset" -o "$app/Contents/Resources/ThixDo.icns"
+
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>info.schmoldt.thixdo</string>
+  <key>CFBundleName</key>
+  <string>ThixDo</string>
+  <key>CFBundleDisplayName</key>
+  <string>ThixDo</string>
+  <key>CFBundleExecutable</key>
+  <string>ThixDo</string>
+  <key>CFBundleIconFile</key>
+  <string>ThixDo</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>${major}.${minor}.${build}</string>
+  <key>CFBundleVersion</key>
+  <string>${build}</string>
+  <key>CFBundleGetInfoString</key>
+  <string>ThixDo ${version}</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>© Matthias Schmoldt</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>de</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>ThixDo liest und schreibt Bibliotheken und Belege auf deinem Schreibtisch.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>ThixDo liest und schreibt Bibliotheken, PDFs und Belege in deinen Dokumenten.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>ThixDo nimmt auf Wunsch Belege aus deinen Downloads.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>ThixDo öffnet Bibliotheken auf externen Laufwerken.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>ThixDo öffnet Bibliotheken auf Netzwerkfreigaben und der NAS (SMB).</string>
+</dict>
+</plist>
+PLIST
+
+# Ad-hoc signature: Apple Silicon runs only signed code. A Developer ID signature + notarization can replace it later.
+codesign --force --deep --sign - "$app"
+codesign --verify --deep --strict "$app"
+
+# Update package (MacAppBundle unpacks it with ditto) and disk image for the first installation.
+ditto -c -k --keepParent "$app" "$out/ThixDo-macOS-${arch}.zip"
+
+dmg_root="$work/dmg"
+mkdir -p "$dmg_root"
+cp -R "$app" "$dmg_root/"
+ln -s /Applications "$dmg_root/Programme"
+# hdiutil fails now and then with "Resource busy" on the CI runners (Spotlight, a disk image of the run before): try again a few times
+for attempt in 1 2 3 4 5; do
+  if hdiutil create -volname "ThixDo" -srcfolder "$dmg_root" -ov -format UDZO "$out/ThixDo-macOS-${arch}.dmg" >/dev/null; then
+    break
+  fi
+  if [ "$attempt" = 5 ]; then
+    echo "hdiutil create failed five times" >&2
+    exit 1
+  fi
+  echo "hdiutil create failed (attempt $attempt), trying again" >&2
+  sleep $((attempt * 5))
+done
+
+rm -rf "$work"
+ls -l "$out"

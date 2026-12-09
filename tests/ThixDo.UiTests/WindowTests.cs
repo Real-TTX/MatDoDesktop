@@ -1,0 +1,377 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using ThixDo.Controls;
+using ThixDo.Core.Business;
+using ThixDo.Core.Files;
+using ThixDo.Core.Infrastructure;
+using ThixDo.Core.Models;
+using ThixDo.Core.Parsing;
+using ThixDo.Dialogs;
+using ThixDo.Pages;
+
+namespace ThixDo.UiTests;
+
+/// <summary>
+/// The main window as a person uses it: the first start, the quick add with its marks, a task edited on its page and checked off, the context menu, sub-tasks
+/// that fold, projects with sections, labels, the filter, Erledigt, the quick add window, a read-only list, every page in light and dark, About, no colour of
+/// its own. Every test ends with no exception a handler threw on the dispatcher.
+/// </summary>
+public sealed class WindowTests : IDisposable
+{
+    private readonly TestData _data = new();
+
+    public void Dispose() => _data.Dispose();
+
+    [AvaloniaFact]
+    public async Task The_first_start_invites_to_create_a_list_and_the_form_shows_errors_at_their_field()
+    {
+        var window = await TestData.WindowAsync();
+        Assert.IsType<TaskViewPage>(window.CurrentPage);
+        Assert.True(Shows(window, "Noch keine Liste"));
+
+        window.ShowLibraryForm(null);
+        await TestData.SettleAsync();
+        window.LibraryForm.KindCards.SelectedKey = "folder";
+        Click(window.LibraryForm.SaveButton);
+        await TestData.SettleAsync();
+        Assert.Empty(LibraryService.List());
+
+        _data.PickedFolder = Path.Combine(_data.Folder, "Privat");
+        Directory.CreateDirectory(_data.PickedFolder);
+        window.LibraryForm.NameBox.Text = "Privat";
+        window.LibraryForm.Tabs.SelectedIndex = 1;
+        window.LibraryForm.FolderBox.Text = _data.PickedFolder;
+        Click(window.LibraryForm.SaveButton);
+        await TestData.UntilAsync(() => LibraryService.Current?.Name == "Privat", "the new list is open");
+        await TestData.UntilAsync(() => ProjectService.Inbox() is not null, "the inbox is made");
+        Assert.True(File.Exists(LibraryLayout.ManifestFile(_data.PickedFolder)));
+        Close(window);
+    }
+
+    [AvaloniaFact]
+    public async Task The_quick_add_marks_what_it_reads_and_adds_the_task_where_the_page_stands()
+    {
+        await _data.OpenEmptyAsync();
+        var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus", Color = "#299438" }, null);
+        var window = await TestData.WindowAsync();
+        window.ShowProject(haus.Id);
+        await TestData.SettleAsync();
+        var quick = window.TasksPage.QuickAdd;
+        Assert.Equal(haus.Id, quick.Defaults.ProjectId);
+
+        quick.Box.Text = "Rasen mähen morgen 17 Uhr @draußen p2";
+        await quick.RefreshMarksAsync();
+        Assert.Contains(quick.Marks, mark => mark.Kind == TokenKind.Date);
+        Assert.Contains(quick.Marks, mark => mark.Kind == TokenKind.Label);
+        Assert.Contains(quick.Marks, mark => mark.Kind == TokenKind.Priority);
+        Assert.Contains("P2", quick.ChipTexts);
+        Assert.Contains("draußen", quick.ChipTexts);
+        Assert.NotNull(window.CaptureRenderedFrame());
+
+        quick.Box.Focus();
+        Press(quick.Box, Key.Enter);
+        await TestData.UntilAsync(() => TaskService.All().Count == 1, "the task is added");
+        var task = TaskService.All()[0];
+        Assert.Equal("Rasen mähen", task.Content);
+        Assert.Equal(haus.Id, task.ProjectId);
+        Assert.Equal(AppClock.Today.AddDays(1), task.DueDate);
+        Assert.Equal(2, task.Priority);
+        Assert.Equal("", quick.Box.Text);
+        await TestData.UntilAsync(() => window.TasksPage.List.Rows.Count == 1, "the project shows it");
+
+        // Heute: the day is the default, the text wins
+        window.ShowToday();
+        await TestData.SettleAsync();
+        window.TasksPage.QuickAdd.Box.Text = "Milch kaufen";
+        await window.TasksPage.QuickAdd.AddAsync();
+        Assert.Equal(AppClock.Today, TaskService.All().Single(item => item.Content == "Milch kaufen").DueDate);
+        Assert.Equal(ProjectService.Inbox()!.Id, TaskService.All().Single(item => item.Content == "Milch kaufen").ProjectId);
+        await TestData.UntilAsync(() => window.TasksPage.List.Rows.Any(row => row.Task.Content == "Milch kaufen"), "Heute shows it");
+        await TestData.UntilAsync(() => window.Menu.CountOf(TaskSidebar.TodayKey) == "1", "the menu counts it", () => window.Menu.CountOf(TaskSidebar.TodayKey) ?? "none");
+        Close(window);
+    }
+
+    [AvaloniaFact]
+    public async Task A_task_is_edited_on_its_page_commented_and_checked_off()
+    {
+        await _data.OpenEmptyAsync();
+        var label = await LabelService.SaveAsync(LabelService.New() with { Name = "wichtig", Color = "#d03d33" }, null);
+        var task = await TaskService.SaveAsync(TaskService.New() with { Content = "Angebot schreiben", DueDate = AppClock.Today }, null);
+        var window = await TestData.WindowAsync();
+        window.ShowToday();
+        await TestData.SettleAsync();
+        var row = window.TasksPage.List.RowOf(task.Id)!;
+        row.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+        await TestData.SettleAsync();
+        var form = Assert.IsType<TaskForm>(window.CurrentPage);
+        Assert.Equal("Angebot schreiben", form.ContentBox.Text);
+
+        // empty title: the message at its field
+        form.ContentBox.Text = " ";
+        Click(form.SaveButton);
+        await TestData.SettleAsync();
+        Assert.Same(form, window.CurrentPage);
+        Assert.Equal("Angebot schreiben", TaskService.Find(task.Id)!.Content);
+
+        form.ContentBox.Text = "Angebot für Becker";
+        form.DescriptionBox.Text = "Preise vom letzten Jahr";
+        form.PriorityBox.SelectedIndex = 0;
+        form.Due.TimeBox.Text = "14:30";
+        form.Due.RepeatBox.SelectedIndex = 1; // jeden Tag
+        form.GetVisualDescendants().OfType<CheckBox>().Single(box => (string?)box.Tag == label.Id).IsChecked = true;
+        Assert.Contains("14:30", form.Due.Summary, StringComparison.Ordinal);
+        Click(form.SaveButton);
+        await TestData.UntilAsync(() => window.CurrentPage is TaskViewPage, "back on Heute");
+        var saved = TaskService.Find(task.Id)!;
+        Assert.Equal(("Angebot für Becker", 1, "d:1", new TimeOnly(14, 30)), (saved.Content, saved.Priority, saved.Recurrence, saved.DueTime!.Value));
+        Assert.Equal([label.Id], saved.Labels);
+        Assert.Equal("Preise vom letzten Jahr", saved.Description);
+
+        // a comment, then the check-off: a daily task moves on and stays open
+        window.ShowTaskForm(task.Id);
+        await TestData.SettleAsync();
+        form.Tabs.SelectedIndex = 2;
+        form.CommentBox.Text = "Bis Freitag";
+        Click(form.AddCommentButton);
+        await TestData.UntilAsync(() => TaskService.Find(task.Id)!.Comments.Count == 1, "the comment is saved");
+        Click(form.CompleteButton);
+        await TestData.UntilAsync(() => TaskService.Find(task.Id)!.DueDate == AppClock.Today.AddDays(1), "the task moved to tomorrow");
+        Assert.False(TaskService.Find(task.Id)!.IsCompleted);
+        Assert.Single(TaskService.Completed());
+
+        // the check circle of a plain task completes it
+        var plain = await TaskService.SaveAsync(TaskService.New() with { Content = "Brot", DueDate = AppClock.Today }, null);
+        window.ShowToday();
+        await TestData.UntilAsync(() => window.TasksPage.List.CheckOf(plain.Id) is not null, "Brot is shown");
+        Click(window.TasksPage.List.CheckOf(plain.Id)!);
+        await TestData.UntilAsync(() => TaskService.Find(plain.Id)!.IsCompleted, "Brot is done");
+        await TestData.UntilAsync(() => window.TasksPage.List.CheckOf(plain.Id) is null, "Brot left Heute");
+        Close(window);
+    }
+
+    [AvaloniaFact]
+    public async Task Sub_tasks_fold_and_a_project_has_its_sections()
+    {
+        await _data.OpenEmptyAsync();
+        var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus" }, null);
+        haus = await ProjectService.AddSectionAsync(haus, "Garten");
+        var parent = await TaskService.SaveAsync(TaskService.New() with { Content = "Hochbeet", ProjectId = haus.Id }, null);
+        var child = await TaskService.SaveAsync(TaskService.New() with { Content = "Holz bestellen", ParentId = parent.Id }, null);
+        await TaskService.SaveAsync(TaskService.New() with { Content = "Rasen", ProjectId = haus.Id, SectionId = haus.Sections[0].Id }, null);
+        var window = await TestData.WindowAsync();
+        window.ShowProject(haus.Id);
+        await TestData.SettleAsync();
+        var list = window.TasksPage.List;
+        Assert.Equal(["Hochbeet", "Holz bestellen", "Rasen"], list.Rows.Select(row => row.Task.Content));
+        Assert.Contains("Garten", list.Headings);
+        list.ToggleFold(parent.Id);
+        await TestData.SettleAsync();
+        Assert.Equal(["Hochbeet", "Rasen"], list.Rows.Select(row => row.Task.Content));
+        Assert.False(list.RowOf(child.Id)!.IsVisible);
+        list.ToggleFold(parent.Id);
+
+        // reorder with the keys (as a drag does): Rasen moves into no other section, Hochbeet stays above
+        var second = await TaskService.SaveAsync(TaskService.New() with { Content = "Zaun", ProjectId = haus.Id }, null);
+        window.ShowProject(haus.Id);
+        await TestData.SettleAsync();
+        await window.TasksPage.List.MoveAsync(second.Id, -1);
+        await TestData.SettleAsync();
+        Assert.Equal(["Zaun", "Hochbeet", "Holz bestellen", "Rasen"], window.TasksPage.List.Rows.Select(row => row.Task.Content));
+        Close(window);
+    }
+
+    [AvaloniaFact]
+    public async Task Projects_and_labels_are_made_in_their_forms_and_show_in_the_menu()
+    {
+        await _data.OpenEmptyAsync();
+        var window = await TestData.WindowAsync();
+        Click(window.Menu.AddProjectButton);
+        await TestData.SettleAsync();
+        var form = Assert.IsType<ProjectForm>(window.CurrentPage);
+        Click(form.SaveButton);
+        await TestData.SettleAsync();
+        Assert.Empty(ProjectService.List());
+        form.NameBox.Text = "Arbeit";
+        form.Color.Selected = "#246fe0";
+        form.NewSectionBox.Text = "Planung";
+        Click(form.AddSectionButton);
+        Click(form.SaveButton);
+        await TestData.UntilAsync(() => ProjectService.List().Count == 1, "the project is saved");
+        var project = ProjectService.List()[0];
+        Assert.Equal(("Arbeit", "#246fe0", "Planung"), (project.Name, project.Color, project.Sections.Single().Name));
+        await TestData.UntilAsync(() => window.Menu.ItemOf(TaskSidebar.ProjectKey(project.Id)) is not null, "the menu lists it");
+
+        window.ShowLabels();
+        window.ShowLabelForm(null);
+        await TestData.SettleAsync();
+        window.LabelForm.NameBox.Text = "telefon";
+        Click(window.LabelForm.SaveButton);
+        await TestData.UntilAsync(() => LabelService.All().Count == 1, "the label is saved");
+        Assert.IsType<LabelsPage>(window.CurrentPage);
+        Close(window);
+    }
+
+    [AvaloniaFact]
+    public async Task The_filter_and_the_completed_list_find_their_tasks()
+    {
+        await _data.OpenSampleAsync();
+        var window = await TestData.WindowAsync();
+        window.ShowFilters();
+        await TestData.SettleAsync();
+        window.FiltersPage.Toolbar.SearchBox.Text = "Angebot";
+        await TestData.SettleAsync();
+        await TestData.UntilAsync(() => window.FiltersPage.List.Rows.Count == 1, "the search finds one", () => string.Join(", ", window.FiltersPage.List.Rows.Select(row => row.Task.Content)));
+        window.FiltersPage.Toolbar.SearchBox.Text = "";
+        window.FiltersPage.DueBox.SelectedIndex = 4; // ohne Datum
+        await TestData.UntilAsync(() => window.FiltersPage.List.Rows.Count > 0 && window.FiltersPage.List.Rows.All(row => row.Task.DueDate is null), "only tasks without a date");
+
+        window.ShowCompleted();
+        await TestData.SettleAsync();
+        Assert.True(window.CompletedPage.Table.ItemCount >= 2);
+        Close(window);
+    }
+
+    [AvaloniaFact]
+    public async Task The_quick_add_window_adds_into_the_inbox()
+    {
+        await _data.OpenEmptyAsync();
+        var quick = QuickAddWindow.Open();
+        await TestData.SettleAsync();
+        quick.Box.Box.Text = "Zahnarzt anrufen morgen 9 Uhr";
+        Press(quick.Box.Box, Key.Enter);
+        await TestData.UntilAsync(() => quick.Added == "Zahnarzt anrufen", "the task is added");
+        var task = TaskService.All().Single();
+        Assert.Equal(ProjectService.Inbox()!.Id, task.ProjectId);
+        Assert.Equal(new TimeOnly(9, 0), task.DueTime);
+        Assert.Null(QuickAddWindow.Current);
+        var errors = TestApp.LateErrors.ToList();
+        TestApp.LateErrors.Clear();
+        Assert.Empty(errors);
+    }
+
+    [AvaloniaFact]
+    public async Task A_reminder_comes_at_the_time_of_a_task()
+    {
+        await _data.OpenEmptyAsync();
+        var start = new DateTimeOffset(AppClock.Today.ToDateTime(new TimeOnly(13, 59)));
+        AppClock.Pin(start);
+        await TaskService.SaveAsync(TaskService.New() with { Content = "Anrufen", DueDate = AppClock.Today, DueTime = new TimeOnly(14, 0) }, null);
+        Assert.Empty(ReminderService.DueBetween(start.DateTime.AddMinutes(-1), start.DateTime));
+        Assert.Equal("Anrufen", ReminderService.DueBetween(start.DateTime, start.DateTime.AddMinutes(2)).Single().Content);
+    }
+
+    [AvaloniaFact]
+    public async Task In_a_read_only_list_nothing_that_would_change_something_can_be_pressed()
+    {
+        var folder = Path.Combine(_data.Folder, "Neuer");
+        Directory.CreateDirectory(Path.Combine(folder, ".thixdo"));
+        await File.WriteAllTextAsync(Path.Combine(folder, ".thixdo", "library.json"), """{ "id": "4f1c0000-0000-0000-0000-000000000000", "name": "Neuer", "formatVersion": 9 }""");
+        Directory.CreateDirectory(Path.Combine(folder, "Projekte"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "Projekte", "Eingang.json"), """{ "id": "inbox", "name": "Eingang", "isInbox": true }""");
+        Directory.CreateDirectory(Path.Combine(folder, "Aufgaben", "Eingang"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "Aufgaben", "Eingang", "Alt.json"), """{ "id": "t1", "projectId": "inbox", "content": "Alt", "dueDate": "2020-01-01" }""");
+        var library = LibraryService.Save(new LibraryInput { Name = "Neuer", Kind = LibraryKind.Folder, FolderPath = folder });
+        await LibraryService.OpenAsync(library.Id);
+        await LibraryService.ScanAsync();
+        var window = await TestData.WindowAsync();
+        window.ShowInbox();
+        await TestData.SettleAsync();
+        Assert.False(window.TasksPage.QuickAdd.IsEnabled);
+        window.ShowTaskForm("t1");
+        await TestData.SettleAsync();
+        Assert.False(window.TaskForm.SaveButton.IsEnabled);
+        Assert.False(window.TaskForm.CompleteButton.IsEnabled);
+        Assert.False(window.TaskForm.DeleteButton.IsEnabled);
+        Close(window);
+    }
+
+    [AvaloniaFact]
+    public async Task Every_page_opens_in_light_and_dark()
+    {
+        await _data.OpenSampleAsync();
+        var window = await TestData.WindowAsync();
+        foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+        {
+            Avalonia.Application.Current!.RequestedThemeVariant = theme;
+            window.ShowInbox();
+            await TestData.SettleAsync();
+            window.ShowToday();
+            window.ShowUpcoming();
+            window.ShowProject(ProjectService.List()[0].Id);
+            await TestData.SettleAsync();
+            window.ShowTaskForm(TaskService.Open().First(task => task.Comments.Count > 0).Id);
+            foreach (var tab in Enumerable.Range(0, 4))
+            {
+                window.TaskForm.Tabs.SelectedIndex = tab;
+                await TestData.SettleAsync(2);
+            }
+
+            window.ShowTaskForm(null);
+            window.ShowFilters();
+            window.ShowLabel(LabelService.List()[0].Id);
+            window.ShowCompleted();
+            window.ShowProjects();
+            window.ShowProjectForm(ProjectService.List()[0].Id);
+            window.ShowLabels();
+            window.ShowLabelForm(null);
+            window.ShowLibraries();
+            window.ShowLibraryForm(null);
+            foreach (var tab in new[] { SettingsPage.GeneralTab, SettingsPage.LibraryTab, SettingsPage.CloudTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab })
+            {
+                window.ShowSettings(tab);
+                await TestData.SettleAsync(2);
+            }
+
+            window.ShowAbout();
+            await TestData.SettleAsync();
+            Assert.NotNull(window.CaptureRenderedFrame());
+        }
+
+        Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Default;
+        Close(window);
+    }
+
+    [AvaloniaFact]
+    public async Task The_version_at_the_foot_of_the_menu_opens_about()
+    {
+        var window = await TestData.WindowAsync();
+        Click(window.VersionButton);
+        await TestData.SettleAsync();
+        Assert.IsType<AboutPage>(window.CurrentPage);
+        Close(window);
+    }
+
+    [AvaloniaFact]
+    public void No_window_writes_a_colour_of_its_own()
+    {
+        var sources = Directory.EnumerateFiles(Path.Combine(Repository.Root, "src", "ThixDo"), "*.cs", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(Path.Combine(Repository.Root, "src", "ThixDo"), "*.axaml", SearchOption.AllDirectories))
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}MatDesktop{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                           && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                           && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+        var offenders = sources.Where(file => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(file), "(Color\\.Parse|Color\\.FromRgb|SolidColorBrush\\(|\"#[0-9A-Fa-f]{6}\")")).Select(Path.GetFileName).ToList();
+        Assert.DoesNotContain(offenders, name => name is not "App.axaml.cs");
+    }
+
+    internal static void Click(Control control) => control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void Press(Control target, Key key, KeyModifiers modifiers = KeyModifiers.None) =>
+        target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers, Source = target });
+
+    /// <summary>Whether the window shows this text where a person sees it.</summary>
+    private static bool Shows(Control root, string text) => root.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == text && block.IsEffectivelyVisible);
+
+    /// <summary>Closes the window – and nothing a handler threw on the dispatcher went unseen meanwhile.</summary>
+    internal static void Close(MainWindow window)
+    {
+        window.IsExiting = true;
+        window.Close();
+        var errors = TestApp.LateErrors.ToList();
+        TestApp.LateErrors.Clear();
+        Assert.Empty(errors.Select(error => error.ToString()));
+    }
+}
