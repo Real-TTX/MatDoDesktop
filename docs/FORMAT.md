@@ -22,7 +22,10 @@ person that wrote it last).
 }
 ```
 
-Exactly one project of a list has `isInbox` (name "Eingang", made with the list). `teamId`/`teamName` come only from MatDo (read only).
+Exactly one project of a list has `isInbox`. In folder and ThixCloud lists its id is always **`inbox`** (stored name "Eingang"; the apps show it in
+their language): two devices that start a new list at the same moment write the same record, so the cloud never holds two inboxes. A list that
+has another project with `isInbox` (written by hand or by an older client) keeps `inbox` and moves that project's tasks into it. In a MatDo list the
+inbox is MatDo's (its number, named in the person's language). `teamId`/`teamName` come only from MatDo (read only).
 `color` is one of MatDo's palette (`ProjectService.Colors`).
 
 ### Label
