@@ -74,7 +74,7 @@ public sealed class WindowTests : IDisposable
 
         quick.Box.Focus();
         Press(quick.Box, Key.Enter);
-        await TestData.UntilAsync(() => TaskService.All().Count == 1, "the task is added");
+        await TestData.UntilAsync(() => TaskService.All().Count == 1 && quick.Box.Text == "", "the task is added and the box empty");
         var task = TaskService.All()[0];
         Assert.Equal("Rasen mähen", task.Content);
         Assert.Equal(haus.Id, task.ProjectId);
@@ -200,7 +200,7 @@ public sealed class WindowTests : IDisposable
         form.NewSectionBox.Text = "Planung";
         Click(form.AddSectionButton);
         Click(form.SaveButton);
-        await TestData.UntilAsync(() => ProjectService.List().Count == 1, "the project is saved");
+        await TestData.UntilAsync(() => ProjectService.List().Count == 1 && window.CurrentPage is not ProjectForm, "the project is saved and its form closed");
         var project = ProjectService.List()[0];
         Assert.Equal(("Arbeit", "#246fe0", "Planung"), (project.Name, project.Color, project.Sections.Single().Name));
         await TestData.UntilAsync(() => window.Menu.ItemOf(TaskSidebar.ProjectKey(project.Id)) is not null, "the menu lists it");
@@ -211,7 +211,7 @@ public sealed class WindowTests : IDisposable
         window.LabelForm.NameBox.Text = "telefon";
         Click(window.LabelForm.SaveButton);
         await TestData.UntilAsync(() => LabelService.All().Count == 1, "the label is saved");
-        Assert.IsType<LabelsPage>(window.CurrentPage);
+        await TestData.UntilAsync(() => window.CurrentPage is LabelsPage, "back on the labels");
         Close(window);
     }
 

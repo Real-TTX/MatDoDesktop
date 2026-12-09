@@ -54,7 +54,7 @@ public partial class SettingsPage : UserControl
         NotifyRemindersSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { NotifyReminders = NotifyRemindersSwitch.IsChecked == true }));
         foreach (var kind in Enum.GetValues<KeywordKind>())
         {
-            var box = new TextBox { Watermark = Text.T($"Keywords.Kind.{kind}") };
+            var box = new TextBox { Watermark = Text.T($"Keywords.Kind.{kind}"), Width = 420, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
             Avalonia.Automation.AutomationProperties.SetName(box, $"Schlüsselwörter {Text.T($"Keywords.Kind.{kind}")}");
             _keywordBoxes[kind] = box;
             var field = new MatDesktop.MatFormField { Label = Text.T($"Keywords.Kind.{kind}"), Content = box };
