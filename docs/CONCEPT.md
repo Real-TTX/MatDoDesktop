@@ -1,0 +1,52 @@
+# ThixDo – the concept
+
+ThixDo is the **task app** of the Thix family for **Windows and macOS** (Avalonia + MatDesktop, window and tray / menu bar icon) and – in the
+repository MatMobile – for **iOS** (SwiftUI). It is the desktop and phone sister of **MatDo** (`../MatDo`, the self-hosted task server with the
+Todoist-like quick add, teams and webhook), built the way ThixPhoto and ThixBill are built: the app works on a **list** (a library of tasks),
+and a list lives where the person wants it.
+
+## Where a list lives
+
+| Kind | What it is | Desktop | iOS |
+|---|---|---|---|
+| **Ordner** | a folder of readable JSON files on this computer ([FORMAT.md](FORMAT.md)) | yes | – |
+| **NAS** (SMB) | the same folder on a share; several computers at once, no database on the share | yes | – |
+| **ThixCloud** | MatCloud's general sync, app id `do`: every record one item ([FORMAT.md › Cloud](FORMAT.md#thixcloud)); on the desktop a local folder in the format that the cloud keeps the same on every device | yes | yes |
+| **MatDo** | a self-hosted MatDo server through its app API `/api/apps/v1` ([MATDO-API.md](MATDO-API.md)); sign-in in the browser, no key copied by hand | yes | yes |
+
+A person can have several lists (e.g. "Privat" in ThixCloud, "Firma" on a MatDo server) and switches between them in the title bar (desktop) or in the
+list switcher (iOS). **Ids** are strings: a GUID in folder and cloud lists, MatDo's number as text in a MatDo list.
+
+## What the apps do (v1)
+
+- **Quick add** with MatDo's parser (German and English: dates, times, repetition, `#Projekt`, `/Abschnitt`, `@label`, `p1`–`p4`, `{Frist}`, the
+  keywords of the person): the parser is a **port** of MatDo's `Services/Parsing/QuickAddParser.cs` and `Services/Recurrence.cs`
+  (C#: `ThixDo.Core/Parsing`, a copy – change both; Swift: `MatMobile/Apps/ThixDo/.../Parsing`, a port tested with the same cases). A MatDo list
+  asks its server (`POST tasks/quick`, `POST parse`), so the server's keywords and parser are the truth there.
+- Views like MatDo: **Eingang**, **Heute** (with overdue), **Demnächst** (next 14 days), **Projekte** with **Abschnitten** and **Unteraufgaben**,
+  **Labels**, **Filter/Suche**, **Erledigt** (history of check-offs).
+- A task: title, description, due date + time + repetition, deadline, priority p1–p4, labels, project/section, parent, comments, history of
+  check-offs. Checking off a repeating task moves it to its next date (MatDo's `Recurrence.NextDue`).
+- Teams exist only in MatDo: a MatDo list shows team projects, the assignee, and lets a person assign a member.
+- **Reminders**: the desktop shows a notification at the time of a task (tray app); iOS schedules local notifications for the tasks with a time.
+- **Offline**: folder and cloud lists work offline by nature (the cloud catches up). A MatDo list keeps the last state on the device and queues
+  changes (each with a `clientId`, so a retry never makes a task twice) until the server is reached again.
+
+## Conflicts
+
+Nothing is locked and nothing is overwritten silently. Every client keeps the version of a record it loaded (the **base**). When a save meets a newer
+version (a folder file with another `revision`, a cloud push that lost, a MatDo answer newer than the base), the client **merges per field**: what this
+save changed wins, every other field comes from the newer version; only when both changed the same field the later change wins. Comments and
+check-offs (`comments`, `completions`) are merged by their ids.
+
+## Pieces and where they are built
+
+| Piece | Repository | Branch |
+|---|---|---|
+| ThixDo desktop | `Real-TTX/ThixDo` (this) | `dev` → `main` |
+| ThixDo iOS | `Real-TTX/MatMobile`, `Apps/ThixDo` | `feature/thixdo` |
+| App API + browser sign-in of devices | `Real-TTX/MatDo` | `feature/app-api` |
+| App id `do` (contract 1.26.0) | `Real-TTX/MatCloud` | `register-thixdo` |
+
+Accent **#D03D33** (MatDo's red); the mark is MatDo's (`MatDo/docs/logo/matdo-mark.svg`) – one mark for the task family (MatDo, ThixDo desktop,
+ThixDo iOS), as ThixPhoto, MatPhoto and the MatPhoto iOS app share one.

@@ -1,0 +1,116 @@
+# The ThixDo format
+
+One JSON shape of every record serves all four kinds of lists: the files of a folder list, the items of a ThixCloud list and the bodies of MatDo's
+app API ([MATDO-API.md](MATDO-API.md)). UTF-8, camelCase, dates `yyyy-MM-dd`, times `HH:mm`, moments ISO 8601 with offset
+(`2026-12-09T14:32:00+01:00`), enums as their names. **Unknown properties are kept** when a client writes a record it read (a newer client's fields
+survive an older one). Dates of tasks are "floating" (the person's day, no zone), like MatDo.
+
+## Records
+
+Every record has `id` (string), `revision` (a number raised by every save; in a MatDo list the server's), `updatedAt`, `updatedBy` (the device or
+person that wrote it last).
+
+### Project
+
+```json
+{
+  "id": "4f1c…", "revision": 3, "updatedAt": "…", "updatedBy": "ANNA-PC",
+  "name": "Haus und Garten", "color": "#4073ff", "parentId": null,
+  "isInbox": false, "isFavorite": true, "isArchived": false, "sortOrder": 2,
+  "sections": [ { "id": "9a…", "name": "Planung", "sortOrder": 0 } ],
+  "teamId": null, "teamName": null
+}
+```
+
+Exactly one project of a list has `isInbox` (name "Eingang", made with the list). `teamId`/`teamName` come only from MatDo (read only).
+`color` is one of MatDo's palette (`ProjectService.Colors`).
+
+### Label
+
+```json
+{ "id": "…", "revision": 1, "updatedAt": "…", "updatedBy": "…", "name": "wichtig", "color": "#808080", "isFavorite": false, "sortOrder": 0 }
+```
+
+### Task
+
+```json
+{
+  "id": "7c0a…", "revision": 5, "updatedAt": "…", "updatedBy": "ANNA-PC", "createdAt": "…",
+  "projectId": "4f1c…", "sectionId": null, "parentId": null,
+  "content": "Angebot schreiben", "description": null,
+  "priority": 1,
+  "dueDate": "2026-12-11", "dueTime": "09:30",
+  "recurrence": null, "recurrenceText": null,
+  "deadlineDate": null,
+  "labels": ["…label id…"],
+  "isCompleted": false, "completedAt": null,
+  "sortOrder": 4,
+  "assigneeId": null, "assigneeName": null,
+  "source": "App",
+  "comments": [ { "id": "…", "author": "Anna", "text": "…", "createdAt": "…" } ],
+  "completions": [ { "id": "…", "at": "…", "by": "Anna", "dueDate": "2026-12-04", "nextDue": "2026-12-11" } ]
+}
+```
+
+- `priority` 1 (highest) … 4 (none), as MatDo.
+- `recurrence` is MatDo's rule (`d:1`, `wd`, `w:1:1,4`, `m:1:L`, `y:1`, options `;c` from the check-off, `;u=2027-06-30` end – grammar in MatDo's
+  `Services/Recurrence.cs`), `recurrenceText` the words it was read from or MatDo's name of it.
+- Checking off: a task without `recurrence` gets `isCompleted: true` and `completedAt`; a repeating task stays open and moves `dueDate` (and
+  `deadlineDate` by the same number of days) to `Recurrence.NextDue`, opens its sub-tasks again, and past the end date it is completed. Every
+  check-off adds a `completions` entry (newest first, at most 100 kept). Reopen takes back the newest one.
+- Checking off, deleting and moving a task take its sub-tasks along (any depth).
+- `source`: `App`, `Webhook`, `Offline`, `Mobile`.
+- `assigneeId`/`assigneeName` only in team projects of MatDo.
+
+### Settings
+
+`{ "id": "settings", "keywords": { "project": ["Projekt"], "label": ["Label"], "priority": ["Priorität"], "section": ["Abschnitt"],
+"deadline": ["Frist"], "description": ["Beschreibung"] } }` – the words of MatDo's keywords (`KeywordKind`). A MatDo list reads them from the server.
+
+## Folder lists
+
+```
+Projekte/Eingang.json                              a project with its sections (the file name is its name, made safe)
+Projekte/Haus und Garten.json
+Aufgaben/Haus und Garten/Rasen mähen.json          an open task, in the folder of its project
+Aufgaben/Haus und Garten/Rasen mähen 7c0a1b.json   a second open task of the same name: the start of its id
+Erledigt/2026/2026-12-09 Rasen mähen.json          a completed task (moved here at the check-off; reopened: back)
+Labels/wichtig.json                                a label
+Einstellungen.json                                 the settings (keywords)
+.thixdo/library.json                               the list: id, name, created, formatVersion 1
+.thixdo/journal/<device>.jsonl                     what each computer did (own file per computer, one line per change)
+.thixdo/trash/<yyyy-MM-dd HHmmss>/…                what was deleted, in its old place
+```
+
+Names are made safe for every file system (no `/ \ : * ? " < > |`, no dot or space at the end, at most 90 characters). **The identity of a record is
+the `id` inside the file, never its name or folder**: a renamed task, a task moved to another project, a project renamed (its task folder moves
+with it) – all move their files. A sub-task lies beside its parent (its `parentId` says where it belongs). There is no database in the list; each
+computer keeps an index as a cache, made again from the files at any time.
+
+A save writes the file atomically, then appends a journal line of THIS device:
+`{"t":"…","c":"Saved|Moved|Deleted|Completed|Reopened","p":"<path>","f":"<from path>","i":"<id>","s":"<summary>","d":"ANNA-PC"}`.
+The other computers read only whole new lines and look at those files again – that is how a check-off on one computer shows on the others within
+seconds. The journals are also the history of a record. When the file has another `revision` than the one the save started from, the save merges per
+field (CONCEPT.md › Conflicts) and writes the merged record with the next revision.
+
+## ThixCloud
+
+App id **`do`** in MatCloud's general sync (contract 1.26.0). The account has **one** ThixCloud list.
+
+| Collection | Key | Data |
+|---|---|---|
+| `projects` | project id | the project JSON (above) |
+| `labels` | label id | the label JSON |
+| `tasks` | task id | the task JSON |
+| `settings` | `settings` | the settings JSON |
+| `libraries` | list id | the other lists of the person (folder, NAS, MatDo) – name, kind, path or server – **never a password or token**, so another computer can offer them |
+
+`UpdatedAt` of the item = `updatedAt` of the record; a delete is the tombstone of the item (MatCloud keeps it). The cloud's rule is last writer wins
+per item; a push that lost gets the item that won (`Current`) – the client merges per field against its base and pushes the merged record again.
+The desktop keeps the cloud list as a **local folder in the format above** and mirrors it record by record (state in `mirror.json` beside its index,
+never in the list): a folder without `.thixdo/library.json` sends nothing (above all no deletions). iOS keeps the items in its own store.
+
+## Versions
+
+`.thixdo/library.json` has `formatVersion` (1); a ThixDo that finds a higher one opens the list read only. A cloud item or API record with a
+`formatVersion` above the client's is shown but not written.
