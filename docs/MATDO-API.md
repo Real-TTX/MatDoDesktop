@@ -14,15 +14,20 @@ Each device signs in in the browser – nobody copies a key (like MatPhoto, MatP
 2. The app shows `userCode` and opens `verificationUrl`. The person signs in to MatDo as always (password or MatIdentity), compares the code and
    allows (or denies) the device **for their own account** – any person, not only administrators: tasks are personal.
 3. Meanwhile the app polls `POST device/poll` `{ "deviceCode" }` every `interval` seconds: `428 { "error": "authorization_pending" }` while waiting,
-   `200 { "token": "mdo_…", "accountName": "Anna" }` exactly once, `400 { "error": "access_denied" | "expired_token" }` when denied, expired or
-   fetched already. Rate limited.
+   `200 { "token": "mdo_…", "accountName": "Anna" }` exactly once (`accountName` = the display name), `400 { "error": "access_denied" }` when denied,
+   `400 { "error": "expired_token" }` when expired (10 minutes), unknown or fetched already. Every error also has a `message`. Rate limited (start and poll
+   together 30 a minute per address; every other call 600 a minute per token; over it `429 { "error": "rate_limited" }`).
 
 The device then appears in MatDo under *Einstellungen › Verbundene Apps* (`/Account/Apps`: client, device name, created, last used, „Trennen“).
 Signing in the same client and device name again replaces its old token. MatDo keeps only a SHA-256 of the token. A removed device, a deactivated
-person or a revoked token answers **401** – the app signs that list out. Every call: `Authorization: Bearer mdo_…`.
+person or a revoked token answers **401** `{ "error": "unauthorized" }` – the app signs that list out. Every call: `Authorization: Bearer mdo_…`. A change of
+the password does not disconnect the apps; „Trennen“ does.
 
 Errors: `{ "error": "<code>", "message": "<sentence in the person's language>", "field": "<name>"? }`. A project or task the person may not see
-answers **404** (never 403: no hint that it exists). Validation: **422** with `field`.
+answers **404** `not_found` (never 403: no hint that it exists); an id in a body that names nothing the person sees is **422** with that `field`.
+Validation: **422** `invalid` with `field`. A project the person sees but may not manage (a team project of which they are no owner) answers **403**
+`forbidden` to `PATCH`/`DELETE`; a reopen that cannot be taken back (a repeating task moved since) **409** `cannot_reopen`; a body that is no JSON
+object **400** `invalid_body`. Ids may be sent as strings or numbers; field names are read without regard to case.
 
 ## Calls
 
@@ -31,13 +36,13 @@ answers **404** (never 403: no hint that it exists). Validation: **422** with `f
 | `GET me` | `{ "id", "name", "email", "timeZone", "language", "today": "2026-12-09", "keywords": { … as Settings }, "features": ["quick", "parse", "teams", "comments", "events"] }` |
 | `GET changes?since=<cursor>` | the changes after the cursor – see below |
 | `GET tasks/completed?before=<moment>&limit=100` | completed tasks older than what `changes` carries, newest first |
-| `POST projects` `{ Project }` · `PATCH projects/{id}` · `DELETE projects/{id}` | a project; `DELETE` with its tasks (soft delete as in MatDo); the inbox cannot be deleted (`409 inbox`) |
+| `POST projects` `{ Project }` · `PATCH projects/{id}` · `DELETE projects/{id}` | a project (201 when made; `sections` in the body of `POST` are made with it, as names or `{ name, sortOrder }`; `teamId` is read only); `DELETE` with its tasks (soft delete as in MatDo) → 204; the inbox cannot be renamed, moved, archived or deleted (`409 inbox`) |
 | `POST projects/{id}/sections` `{ name }` · `PATCH sections/{id}` · `DELETE sections/{id}` | sections (their tasks keep the project, lose the section) → the project |
-| `POST labels` · `PATCH labels/{id}` · `DELETE labels/{id}` | labels |
-| `POST tasks` `{ Task, "clientId": "<uuid>" }` | a task from fields → the task. The same `clientId` twice gives the same task (offline queues retry) |
-| `POST tasks/quick` `{ "text", "projectId"?, "sectionId"?, "parentId"?, "dueDate"?, "clientId"? }` | the quick add of the server (its parser, the person's keywords; defaults lose against the text, as in MatDo's dialog) → the task |
+| `POST labels` · `PATCH labels/{id}` · `DELETE labels/{id}` | labels (201 when made, 204 for `DELETE`; one word: spaces become `-`; a name the person has already is 422 `name`) |
+| `POST tasks` `{ Task, "clientId": "<uuid>" }` | a task from fields → 201 the task. The same `clientId` of the same person again gives the same task (200; offline queues retry); 404 when that task was deleted meanwhile |
+| `POST tasks/quick` `{ "text", "projectId"?, "sectionId"?, "parentId"?, "dueDate"?, "clientId"? }` | the quick add of the server (its parser, the person's keywords; defaults lose against the text, as in MatDo's dialog) → 201 the task; `clientId` as for `POST tasks` |
 | `POST parse` `{ "text" }` | what the parser reads, for live marks: `{ "content", "dueDate", "dueTime", "recurrence", "recurrenceText", "priority", "projectId", "projectName", "sectionId", "sectionName", "labels": [names], "deadlineDate", "description", "marks": [ { "start", "length", "kind" } ] }` |
-| `PATCH tasks/{id}` | changes only the fields in the body (`null` clears); `labels` = the full list of label ids; `labelNames` = names (new ones made when the person lets MatDo make labels); `projectId`/`sectionId`/`parentId` move (sub-tasks along) → the task |
+| `PATCH tasks/{id}` | changes only the fields in the body (`null` clears); `labels` = the full list of label ids; `labelNames` = names (new ones made when the person lets MatDo make labels; alone they are the full list, with `labels` they add to it); only the person's own labels are named and set (those other team members put on a shared task stay); `projectId`/`sectionId`/`parentId` move (sub-tasks along) → the task |
 | `POST tasks/{id}/complete` · `POST tasks/{id}/reopen` | through `TaskService.CompleteAsync`/`ReopenAsync` (history, repetition, rotation, sub-tasks) → the task as it is now (a repeating one with its next date) |
 | `DELETE tasks/{id}` | with its sub-tasks → 204 |
 | `POST tasks/reorder` `{ "ids": [ … ] }` | the order within one list → 204 |
@@ -48,15 +53,21 @@ answers **404** (never 403: no hint that it exists). Validation: **422** with `f
 Every change through this API goes the way of MatDo's pages (the same services, `LiveService.TasksChangedAsync`, the stamp), so an open MatDo window
 shows it at once; the source of a task made here is `App` (desktop) or `Mobile` (iOS client).
 
+`marks` of `parse`: `kind` is `date`, `time`, `recurrence`, `project`, `section`, `label`, `priority`, `deadline` or `description`; positions count UTF-16 units.
+
 ## The change feed
 
 `GET changes` without `since` (or with an unusable cursor) answers everything: `{ "full": true, "projects": [ … ], "labels": [ … ], "tasks": [ … ],
 "settings": { … }, "deleted": [], "cursor": "…" }` – all projects and labels the person sees, all open tasks and the tasks completed in the last
 30 days. With `since` it answers what changed after the cursor (`full: false`): records whose `updatedAt` is newer, and `deleted`
-(`[ { "kind": "task" | "project" | "label", "id" } ]`) for soft-deleted ones. When the person sees other projects than at the cursor (shared or taken
-away in a team), the answer is `full: true` again – the client replaces its state. The cursor is opaque for the client (MatDo: the time it read,
-a little before, and a hash of the visible project ids); a record may come twice, the client keeps the newer `revision`.
+(`[ { "kind": "task" | "project" | "label", "id" } ]`) for soft-deleted ones; `settings` comes every time. A project made or deleted is an ordinary
+change. When the person sees other projects than at the cursor (shared or taken away in a team), the answer is `full: true` again – the client replaces
+its state; so is a cursor older than 25 days (MatDo removes what was deleted 30 days ago). The cursor is opaque for the client (MatDo: the time it read,
+a little before, and a hash of the visible project ids); a record may come twice, the client keeps the newer `revision`. A task another member moves into
+a project the person cannot see is no deletion: it stays in the client until a full answer.
 
-`revision` = the ticks of MatDo's `UpdateDate`; a change of a task's labels, comments or check-offs raises the task's `UpdateDate`.
+`revision` = the ticks of MatDo's `UpdateDate`; a change of a task's labels, comments or check-offs raises the task's `UpdateDate`, a change of a
+project's sections the project's. `updatedBy` is the display name of the person who saved it last (MatDo keeps no device per record). The inbox is
+named in the person's language ("Eingang" / "Inbox"). A task's `labels` are the person's own labels only.
 
 A client syncs at the start, every 30 s while it is open (or at once on an `events` message), and after each of its own changes.
