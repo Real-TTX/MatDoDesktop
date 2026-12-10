@@ -1,7 +1,7 @@
 # ThixDo – the concept
 
-ThixDo is the **task app** of the Thix family for **Windows and macOS** (Avalonia + MatDesktop, window and tray / menu bar icon) and – in the
-repository MatMobile – for **iOS** (SwiftUI). It is the desktop and phone sister of **MatDo** (`../MatDo`, the self-hosted task server with the
+ThixDo is the **task app** of the Thix family for **Windows and macOS** (Avalonia + MatDesktop, window and tray / menu bar icon); its phone sister
+is the iPhone app **MatDo** in the repository MatMobile (SwiftUI, `Apps/MatDo`), which speaks the same format. Both belong to **MatDo** (`../MatDo`, the self-hosted task server with the
 Todoist-like quick add, teams and webhook), built the way ThixPhoto and ThixBill are built: the app works on a **list** (a library of tasks),
 and a list lives where the person wants it.
 
@@ -44,9 +44,9 @@ check-offs (`comments`, `completions`) are merged by their ids.
 | Piece | Repository | Branch |
 |---|---|---|
 | ThixDo desktop | `Real-TTX/ThixDo` (this) | `dev` → `main` |
-| ThixDo iOS | `Real-TTX/MatMobile`, `Apps/ThixDo` | `feature/thixdo` |
+| MatDo for iPhone | `Real-TTX/MatMobile`, `Apps/MatDo` | `dev` → `main` |
 | App API + browser sign-in of devices | `Real-TTX/MatDo` | `feature/app-api` |
 | App id `do` (contract 1.26.0) | `Real-TTX/MatCloud` | `register-thixdo` |
 
 Accent **#D03D33** (MatDo's red); the mark is MatDo's (`MatDo/docs/logo/matdo-mark.svg`) – one mark for the task family (MatDo, ThixDo desktop,
-ThixDo iOS), as ThixPhoto, MatPhoto and the MatPhoto iOS app share one.
+MatDo for iPhone), as ThixPhoto, MatPhoto and the MatPhoto iOS app share one.
