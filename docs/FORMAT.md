@@ -48,9 +48,9 @@ inbox is MatDo's (its number, named in the person's language). `teamId`/`teamNam
   "labels": ["…label id…"],
   "isCompleted": false, "completedAt": null,
   "sortOrder": 4,
-  "assigneeId": null, "assigneeName": null,
+  "assigneeId": null, "assigneeName": null, "rotation": [],
   "source": "App",
-  "comments": [ { "id": "…", "author": "Anna", "text": "…", "createdAt": "…" } ],
+  "comments": [ { "id": "…", "author": "Anna", "text": "…", "createdAt": "…", "authorId": "12" } ],
   "completions": [ { "id": "…", "at": "…", "by": "Anna", "dueDate": "2026-12-04", "nextDue": "2026-12-11" } ]
 }
 ```
@@ -63,7 +63,7 @@ inbox is MatDo's (its number, named in the person's language). `teamId`/`teamNam
   check-off adds a `completions` entry (newest first, at most 100 kept). Reopen takes back the newest one.
 - Checking off, deleting and moving a task take its sub-tasks along (any depth).
 - `source`: `App`, `Webhook`, `Offline`, `Mobile`.
-- `assigneeId`/`assigneeName` only in team projects of MatDo.
+- `assigneeId`/`assigneeName` and `rotation` only in team projects of MatDo: `rotation` lists the user ids of team members in order – a repeating task hands over to the next of them at each check-off (MatDo's "Putzplan"; `[]` = none). A comment's `authorId` is the MatDo user who wrote it (only one's own can be deleted); folder and cloud lists leave both out.
 
 ### Settings
 
