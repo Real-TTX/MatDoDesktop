@@ -42,6 +42,7 @@ public static class SettingsService
             IsSidebarCollapsed = next.IsSidebarCollapsed,
             FirstStartDone = next.FirstStartDone,
             CurrentLibraryId = next.CurrentLibraryId,
+            CalendarWeek = next.CalendarWeek,
         });
     }
 

@@ -48,6 +48,9 @@ public sealed record AppSettings
 
     public bool FirstStartDone { get; init; }
 
+    /// <summary>The calendar of a project shows a week (else a month): a choice of this computer, not of the list (the view of a project is the list's).</summary>
+    public bool CalendarWeek { get; init; }
+
     public CloudSettings Cloud { get; init; } = new();
 }
 

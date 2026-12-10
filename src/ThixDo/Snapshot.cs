@@ -44,7 +44,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-today", "main-inbox", "main-upcoming", "main-project", "main-task", "main-task-comments", "main-task-history", "main-quick-add", "main-filters",
+        "main-today", "main-inbox", "main-upcoming", "main-project", "main-board", "main-calendar", "main-calendar-week", "main-task", "main-task-comments", "main-task-history", "main-quick-add", "main-filters",
         "main-label", "main-completed", "main-projects", "main-project-form", "main-labels", "main-label-form",
         "main-libraries", "main-library-form", "main-library-connection", "main-library-matdo", "quick-add-window",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
@@ -229,6 +229,19 @@ internal static class Snapshot
         var haus = ProjectService.List().First(project => project.Name == "Haus und Garten");
         window.ShowProject(haus.Id);
         Shot("main-project");
+
+        // the other views of a project: Haus und Garten as a board, Arbeit as a calendar (month, week); then back to the list
+        Wait(ProjectService.SetViewAsync(ProjectService.Find(haus.Id)!, ProjectViews.Board));
+        window.ShowProject(haus.Id);
+        Shot("main-board");
+        Wait(ProjectService.SetViewAsync(ProjectService.Find(haus.Id)!, ProjectViews.Calendar));
+        SettingsService.Remember(s => s with { CalendarWeek = false });
+        window.ShowProject(haus.Id);
+        Shot("main-calendar");
+        window.TasksPage.Calendar.SetWeek(true);
+        Shot("main-calendar-week");
+        window.TasksPage.Calendar.SetWeek(false);
+        Wait(ProjectService.SetViewAsync(ProjectService.Find(haus.Id)!, ProjectViews.List));
 
         var task = TaskService.All().First(item => item.Content == "Angebot für Becker schreiben");
         window.ShowTaskForm(task.Id);

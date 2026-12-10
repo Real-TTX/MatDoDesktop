@@ -24,7 +24,7 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
 - `dotnet test ThixDo.slnx`:
   - `tests/ThixDo.Tests` (no UI): `Parsing/` (MatDo's parser and recurrence tests, ported), the format (`FormatTests`: paths and safe names, unknown
     fields kept, check-off rules incl. repeating tasks / end date / sub-tasks / deadline shift / 100 completions, merge per field), folder lists
-    (`LibraryTests`: readable files, moves with name/project/completion, sub-tasks along, trash, two computers (a change shows on the other; different
+    (`ProjectViewTests`: the field view, the board's moves with sub-tasks and order, the calendar and a task moved onto a day; `LibraryTests`: readable files, moves with name/project/completion, sub-tasks along, trash, two computers (a change shows on the other; different
     fields of one task both kept), the quick add with keywords and page defaults, views, projects/sections/labels, a second inbox adopted, read only
     for a higher formatVersion (list and record), files written by hand, the index as cache, the sample list), MatDo against `FakeMatDo`
     (`MatDoTests`: sign-in in the browser, feed full/incremental/deleted/full again, members of a team project, PATCH with only the changed fields,
@@ -32,7 +32,7 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     `FakeCloud` (`CloudSyncTests`: list definitions without secrets, the cloud list mirrored both ways, tombstones, a lost push merged per field and
     pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
-  - `tests/ThixDo.UiTests`: the UI rendered headless (`WindowTests`: first start, the quick add with marks and page defaults, a task edited, commented
+  - `tests/ThixDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), the quick add with marks and page defaults, a task edited, commented
     and checked off, sub-tasks fold, reorder, projects and labels made in their forms, filter and Erledigt, the quick add window, reminders, a
     read-only list, every page light/dark, About, no colour of its own; every test ends with no exception a handler threw on the dispatcher),
     `TitleBarTests`, `LibrarySignInTests` (the MatDo form signs in in the browser against `FakeMatDo` – linked from ThixDo.Tests –, „In MatDo
@@ -83,10 +83,12 @@ src/ThixDo.Core       (no UI) models, business layer (static classes), list form
                       UpdateService, AutostartService, InstallService, InstallerOptions, MacAppBundle, Database, Format
 src/ThixDo            the app (Avalonia): App (start, single instance, setup, tray, reminders every 20 s, the global shortcut), MainWindow (title bar
                       with the list chooser, TaskSidebar, page host with history; keys Ctrl+1..5, Q / Ctrl+N quick add, Ctrl+, F5 Esc), Pages/
-                      (TaskViewPage = Eingang/Heute/Demnächst/Projekt/Label with quick add and sections, TaskForm (Aufgabe, Unteraufgaben, Kommentare,
+                      (TaskViewPage = Eingang/Heute/Demnächst/Projekt/Label with quick add and sections; a project in its view – list, TaskBoard or TaskCalendar, TaskForm (Aufgabe, Unteraufgaben, Kommentare,
                       Verlauf), FiltersPage + CompletedPage, ProjectsPage + ProjectForm, LabelsPage + LabelForm, LibrariesPage + LibraryForm (MatDo:
                       „Im Browser anmelden“, „In MatDo öffnen“), SettingsPage (Allgemein, Aufgaben (reminders, shortcut, keywords), ThixCloud, Updates,
-                      Erweitert), AboutPage), Controls/ (TaskSidebar, TaskList (rows, fold, drag, context menu), TaskCells (check circle, chips),
+                      Erweitert), AboutPage), Controls/ (TaskSidebar, TaskList (rows, fold, drag, context menu), TaskBoard (Kanban: columns = sections, cards dragged or Alt+arrows),
+                      TaskCalendar (month/week, drag or Alt+arrows onto a day, the strip without a date), TaskMenu (+ QuickAddFlyouts: the quick add of
+                      a column or a day), TaskCells (check circle, chips),
                       QuickAddBox (marks over the text, chips), DuePanel (date, time, repeat presets and own rule), ColorChoice, PageFrame, PageActions,
                       EntryList, DataTable, ListToolbar, ActionBar, FormFields, …), Dialogs/ (QuickAddWindow, ConfirmDialog, AskTextDialog, …), Tray/,
                       Setup/, SelfTest, Snapshot
@@ -133,3 +135,10 @@ docs/                 CONCEPT.md, FORMAT.md, MATDO-API.md, images/ (snapshots)
 - Reminders fire at the task's time (no "minutes before" setting yet), at most five at once; Windows/macOS notifications through MatDesktop's
   `MatNotification` (the same as every Thix tray message).
 - Default global shortcut of the quick add: Ctrl+Alt+A (empty = none).
+- **Views of a project** (10.12.2026, CONCEPT.md): `TaskProject.View` (`list`/`board`/`calendar`, a newer client's kept, shown as the list) is the
+  project's – `ProjectService.SetViewAsync` (in a MatDo list a `PATCH` with only `view`, allowed to every member). Board: `TaskService.BoardOf`
+  (the top tasks of `OfProject`), `MoveToSectionAsync` (sub-tasks along, a sub-task becomes a task, then the column's order). Calendar:
+  `ProjectCalendar` (a PORT of MatDo's `Services/ProjectCalendar.cs` – change both, and the iPhone's), `TaskService.CalendarOf`,
+  `ScheduleOnAsync` (keeps time and rule = this date only; `SetDueAsync` of the menus still snaps a repeating task to its rule's next day). Month
+  or week: `AppSettings.CalendarWeek` of this computer. A drag goes only to what is on the screen (no scrolling while dragging): the menu's „Kein
+  Datum“ and Alt+arrows reach the rest.

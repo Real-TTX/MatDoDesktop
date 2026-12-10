@@ -25,6 +25,18 @@ list switcher (iOS). **Ids** are strings: a GUID in folder and cloud lists, MatD
   asks its server (`POST tasks/quick`, `POST parse`), so the server's keywords and parser are the truth there.
 - Views like MatDo: **Eingang**, **Heute** (with overdue), **Demnächst** (next 14 days), **Projekte** with **Abschnitten** and **Unteraufgaben**,
   **Labels**, **Filter/Suche**, **Erledigt** (history of check-offs).
+- **A project as a list, a board or a calendar** (decided 10.12.2026): the view is a field of the project (`view`, [FORMAT.md › Project](FORMAT.md#project)),
+  chosen at the top of the project's page and so the same on every device and for every member – as Todoist does it; in MatDo everyone who sees the
+  project may switch it (not only who may manage it). The month or week of the calendar is each device's.
+  - **Board (Kanban)**: a column per section plus "Ohne Abschnitt"; a card is a task of its own (date, priority, labels, its sub-tasks counted).
+    Dragged into another column it gets that section (its sub-tasks along; a sub-task becomes a task), within a column the order; a new task
+    straight in a column, a new column is a new section.
+  - **Calendar**: a month or a week of the project's tasks by their due date; the later dates of a repeating task are shown dimmed (rolled forward
+    by MatDo's rule; a rule that counts from the check-off has none) but not moved. A task dragged onto a day gets that day and keeps its time and
+    repetition – a repeating task moves only this date (as `Schedule.resolve` on the iPhone and MatDo's `SetDueAsync`); dropped on "Ohne Datum"
+    it loses date, time and repetition. A day tapped adds a task on that day; the tasks without a date stand in a strip.
+  - The calendar's arithmetic is one piece in three ports: MatDo `Services/ProjectCalendar.cs`, ThixDo `ThixDo.Core/Business/ProjectCalendar.cs`,
+    the iPhone's port in `Apps/MatDo` – change all of them.
 - A task: title, description, due date + time + repetition, deadline, priority p1–p4, labels, project/section, parent, comments, history of
   check-offs. Checking off a repeating task moves it to its next date (MatDo's `Recurrence.NextDue`).
 - Teams exist only in MatDo: a MatDo list shows team projects, the assignee, and lets a person assign a member.

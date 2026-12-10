@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -185,6 +186,107 @@ public sealed class WindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task A_project_is_shown_as_a_board_or_a_calendar_and_moving_a_card_or_a_task_changes_its_section_or_day()
+    {
+        await _data.OpenEmptyAsync();
+        var today = AppClock.Today;
+        var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus" }, null);
+        haus = await ProjectService.AddSectionAsync(haus, "Planung");
+        haus = await ProjectService.AddSectionAsync(haus, "Erledigen");
+        var (planung, erledigen) = (haus.Sections[0].Id, haus.Sections[1].Id);
+        var hecke = await TaskService.SaveAsync(TaskService.New() with { Content = "Hecke", ProjectId = haus.Id, SectionId = planung }, null);
+        var zaun = await TaskService.SaveAsync(TaskService.New() with { Content = "Zaun", ProjectId = haus.Id, Priority = 1 }, null);
+        var rasen = await TaskService.SaveAsync(TaskService.New() with { Content = "Rasen", ProjectId = haus.Id, SectionId = erledigen, DueDate = today, DueTime = new TimeOnly(17, 0), Recurrence = "w:1" }, null);
+        await TaskService.SaveAsync(TaskService.New() with { Content = "Fenster", ProjectId = haus.Id }, null);
+        var window = await TestData.WindowAsync();
+        window.ShowProject(haus.Id);
+        await TestData.SettleAsync();
+        var page = window.TasksPage;
+        Assert.Equal(ProjectViews.List, page.ShownView);
+        Assert.True(page.ViewButton(ProjectViews.List).IsChecked);
+
+        // the board: kept with the project
+        await page.SetViewAsync(ProjectViews.Board);
+        await TestData.SettleAsync();
+        Assert.Equal(ProjectViews.Board, ProjectService.Find(haus.Id)!.View);
+        Assert.Equal(ProjectViews.Board, page.ShownView);
+        Assert.True(page.ViewButton(ProjectViews.Board).IsChecked);
+        var board = page.Board;
+        Assert.Equal([TaskBoard.NoSection, "Planung", "Erledigen"], board.ColumnNames);
+        Assert.Equal(["Zaun", "Fenster"], board.CardsOf(TaskBoard.NoSection));
+        Assert.True(Shows(board, "P1"));
+
+        // the keyboard: Alt+→ moves Zaun into Planung
+        Press(board.CardOf(zaun.Id)!, Key.Right, KeyModifiers.Alt);
+        await TestData.SettleAsync();
+        Assert.Equal(planung, TaskService.Find(zaun.Id)!.SectionId);
+        Assert.Contains("Zaun", board.CardsOf("Planung"));
+
+        // the mouse: Hecke dragged onto Erledigen, under Rasen
+        var from = board.CardOf(hecke.Id)!;
+        var to = board.AddButtonOf("Erledigen")!;
+        var start = from.TranslatePoint(new Avalonia.Point(40, 12), window)!.Value;
+        var end = to.TranslatePoint(new Avalonia.Point(20, 4), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Avalonia.Point(start.X + 20, start.Y + 20));
+        window.MouseMove(end);
+        window.MouseUp(end, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal(erledigen, TaskService.Find(hecke.Id)!.SectionId);
+        Assert.Equal(["Rasen", "Hecke"], board.CardsOf("Erledigen"));
+
+        // the calendar: the tasks on their days, the later dates of Rasen, the strip without a date
+        await page.SetViewAsync(ProjectViews.Calendar);
+        await TestData.SettleAsync();
+        var calendar = page.Calendar;
+        calendar.SetWeek(false);
+        await TestData.SettleAsync();
+        Assert.Equal(ProjectViews.Calendar, page.ShownView);
+        Assert.Contains("Rasen", calendar.TasksOn(today));
+        Assert.Contains("↻ Rasen", calendar.TasksOn(today.AddDays(7)));
+        Assert.Contains("Fenster", calendar.Undated);
+
+        // Alt+→: a day later, time and repetition stay
+        Press(calendar.ChipOf(rasen.Id, today)!, Key.Right, KeyModifiers.Alt);
+        await TestData.SettleAsync();
+        var moved = TaskService.Find(rasen.Id)!;
+        Assert.Equal(today.AddDays(1), moved.DueDate);
+        Assert.Equal(new TimeOnly(17, 0), moved.DueTime);
+        Assert.Equal("w:1", moved.Recurrence);
+
+        // a drag onto a day gives Fenster that day (in the week: the strip and the days on the screen)
+        calendar.SetWeek(true);
+        await TestData.SettleAsync();
+        var fenster = TaskService.All().First(task => task.Content == "Fenster");
+        var chip = calendar.ChipOf(fenster.Id, null)!;
+        var monday = ProjectCalendar.MondayOf(today);
+        var day = monday == today ? today.AddDays(1) : monday;
+        var chipPoint = chip.TranslatePoint(new Avalonia.Point(30, 8), window)!.Value;
+        var dayPoint = calendar.NumberOf(day)!.TranslatePoint(new Avalonia.Point(8, 8), window)!.Value;
+        window.MouseDown(chipPoint, MouseButton.Left);
+        window.MouseMove(new Avalonia.Point(chipPoint.X + 15, chipPoint.Y - 15));
+        window.MouseMove(dayPoint);
+        window.MouseUp(dayPoint, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal(day, TaskService.Find(fenster.Id)!.DueDate);
+
+        // a day's number opens the quick add with that day
+        calendar.SetWeek(false);
+        await TestData.SettleAsync();
+        var number = calendar.NumberOf(today.AddDays(3))!;
+        number.Flyout!.ShowAt(number);
+        await TestData.SettleAsync();
+        var box = number.Flyout is Flyout { Content: Panel panel } ? panel.Children.OfType<QuickAddBox>().Single() : throw new InvalidOperationException("no quick add");
+        box.Box.Text = "Dachrinne reinigen";
+        Assert.True(await box.AddAsync());
+        await TestData.SettleAsync();
+        var added = TaskService.All().Single(task => task.Content == "Dachrinne reinigen");
+        Assert.Equal(today.AddDays(3), added.DueDate);
+        Assert.Equal(haus.Id, added.ProjectId);
+        Close(window);
+    }
+
+    [AvaloniaFact]
     public async Task Projects_and_labels_are_made_in_their_forms_and_show_in_the_menu()
     {
         await _data.OpenEmptyAsync();
@@ -303,6 +405,13 @@ public sealed class WindowTests : IDisposable
             window.ShowUpcoming();
             window.ShowProject(ProjectService.List()[0].Id);
             await TestData.SettleAsync();
+            foreach (var view in new[] { ProjectViews.Board, ProjectViews.Calendar, ProjectViews.List })
+            {
+                await window.TasksPage.SetViewAsync(view);
+                await TestData.SettleAsync(2);
+                Assert.Equal(view, window.TasksPage.ShownView);
+            }
+
             window.ShowTaskForm(TaskService.Open().First(task => task.Comments.Count > 0).Id);
             foreach (var tab in Enumerable.Range(0, 4))
             {

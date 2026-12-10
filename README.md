@@ -20,6 +20,12 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
 - **Ansichten wie MatDo**: Eingang, **Heute** mit den überfälligen, **Demnächst** (die nächsten 14 Tage), **Projekte** mit Abschnitten
   und **Unteraufgaben** als Baum (einklappbar), **Filter & Labels** (Suche, Priorität, Fälligkeit, Projekt, Erledigte, Labels),
   **Erledigt** (jedes Abhaken eine Zeile, zurücknehmbar).
+- **Ein Projekt als Liste, Kanban oder Kalender** – oben auf der Projektseite umgeschaltet und mit dem Projekt gemerkt (also auf jedem Gerät
+  gleich, auch in MatDo und auf dem iPhone). **Kanban**: eine Spalte je Abschnitt plus „Ohne Abschnitt“, Karten mit Datum, Priorität und Labels;
+  ziehen (oder Alt+←/→, Alt+↑/↓) verschiebt in einen anderen Abschnitt oder an eine andere Stelle; neue Aufgabe direkt in der Spalte, neue
+  Spalte = neuer Abschnitt. **Kalender**: Monat oder Woche nach Fälligkeit, Wiederholungen eingeblendet; eine Aufgabe auf einen Tag ziehen (oder
+  Alt+←/→) verschiebt nur dieses Datum, Uhrzeit und Wiederholung bleiben; ein Klick auf den Tag legt dort eine Aufgabe an; Aufgaben ohne Datum
+  in einer Leiste darunter.
 - **Aufgabenzeilen**: Kreis in der Farbe der Priorität zum Abhaken, Chips für Datum in Worten mit Uhrzeit, Wiederholung, Frist, Labels
   und Projekt; ziehen zum Umsortieren (oder Alt+↑/↓); Kontextmenü: Heute, Morgen, Nächste Woche, Kein Datum, Priorität, Verschieben,
   Löschen; Doppelklick oder Enter öffnet die Aufgabe.
@@ -41,6 +47,8 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
 | | |
 |---|---|
 | ![Projekt](docs/images/main-project-light.png) | ![Aufgabe](docs/images/main-task-light.png) |
+| ![Projekt als Kanban](docs/images/main-board-light.png) | ![Projekt als Kalender](docs/images/main-calendar-light.png) |
+| ![Kanban, dunkel](docs/images/main-board-dark.png) | ![Kalenderwoche, dunkel](docs/images/main-calendar-week-dark.png) |
 | ![Schnelleingabe](docs/images/main-quick-add-light.png) | ![Demnächst](docs/images/main-upcoming-light.png) |
 | ![Filter & Labels](docs/images/main-filters-dark.png) | ![Erledigt](docs/images/main-completed-dark.png) |
 | ![Listen](docs/images/main-libraries-dark.png) | ![Einstellungen](docs/images/main-settings-library-dark.png) |

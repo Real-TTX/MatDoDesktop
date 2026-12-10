@@ -69,6 +69,25 @@ public static class ProjectService
         return TaskService.ChangeAsync(session, () => session.Source.SaveAsync(session.Index, saved, original, original is null ? "Angelegt" : "Gespeichert", cancellationToken), cancellationToken);
     }
 
+    /// <summary>The view of a project (list, board, calendar), chosen at the top of its page: the project's, so every device shows it. In a MatDo list it is
+    /// the one field that a member who may not manage a team project may change too.</summary>
+    public static Task<TaskProject> SetViewAsync(TaskProject project, string view, CancellationToken cancellationToken = default)
+    {
+        if (!ProjectViews.IsKnown(view))
+        {
+            throw new BusinessException("Diese Ansicht gibt es nicht.", nameof(TaskProject.View));
+        }
+
+        var session = LibraryService.RequireSession();
+        var fresh = Find(project.Id) ?? project;
+        if (fresh.View == view)
+        {
+            return Task.FromResult(fresh);
+        }
+
+        return TaskService.ChangeAsync(session, () => session.Source.SaveAsync(session.Index, fresh with { View = view }, fresh, "Ansicht", cancellationToken), cancellationToken);
+    }
+
     /// <summary>Puts a project with its tasks into the trash; the inbox stays.</summary>
     public static Task DeleteAsync(TaskProject project, CancellationToken cancellationToken = default)
     {

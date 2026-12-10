@@ -189,4 +189,21 @@ public sealed class MatDoTests : IDisposable
         Assert.Equal(FakeMatDo.Server + "/", LibraryService.WebUrl(library));
         Assert.Null(LibraryService.WebUrl(new Library { Kind = LibraryKind.Folder, FolderPath = "C:\\x" }));
     }
+
+    [Fact]
+    public async Task The_view_of_a_project_goes_to_MatDo_as_its_one_field_and_comes_back_in_the_feed()
+    {
+        await OpenAsync();
+        var project = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Umzug", Color = "#299438" }, null);
+        _server.Requests.Clear();
+        var saved = await ProjectService.SetViewAsync(project, ProjectViews.Board);
+        Assert.Equal(ProjectViews.Board, saved.View);
+        Assert.Equal([$"PATCH projects/{project.Id}"], _server.Requests.Where(request => request.StartsWith("PATCH", StringComparison.Ordinal)));
+        Assert.Equal(ProjectViews.Board, _server.Projects[project.Id].View);
+
+        // another device switched it to the calendar: the feed brings it
+        _server.Projects[project.Id] = _server.Projects[project.Id] with { View = ProjectViews.Calendar, Revision = _server.Projects[project.Id].Revision + 1000 };
+        await LibraryService.ScanAsync();
+        Assert.Equal(ProjectViews.Calendar, ProjectService.Find(project.Id)!.View);
+    }
 }

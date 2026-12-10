@@ -8,7 +8,7 @@ namespace ThixDo.Tests;
 /// <summary>
 /// One round against a real MatDo (only when <c>THIXDO_MATDO_URL</c> and <c>THIXDO_MATDO_TOKEN</c> are set – a test MatDo, never a person's server;
 /// without them the test does nothing): the feed, the server's quick add and parse, a change of one field, a check-off and reopen, a comment, the
-/// deletion. It leaves nothing behind.
+/// deletion, the view of the inbox switched and back. It leaves nothing behind.
 /// </summary>
 public sealed class MatDoLiveTests : IDisposable
 {
@@ -61,6 +61,13 @@ public sealed class MatDoLiveTests : IDisposable
             Assert.Contains(commented.Comments, comment => comment.Text == "Kommentar aus ThixDo");
 
             Assert.True(await LibraryService.PollAsync() || TaskService.Find(task.Id) is not null);
+
+            // the view of the inbox (a MatDo with the field view): switched and back
+            var inbox = ProjectService.Inbox()!;
+            var before = inbox.View;
+            var board = await ProjectService.SetViewAsync(inbox, before == ProjectViews.Board ? ProjectViews.Calendar : ProjectViews.Board);
+            Assert.NotEqual(before, board.View);
+            await ProjectService.SetViewAsync(board, ProjectViews.IsKnown(before) ? before : ProjectViews.List);
         }
         finally
         {

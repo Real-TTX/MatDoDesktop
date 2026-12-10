@@ -101,6 +101,19 @@ public static class TaskService
         return groups;
     }
 
+    /// <summary>The board of a project (its view <c>board</c>): a column for the tasks without a section, then one per section; a card is a task of its own
+    /// (its sub-tasks are counted on it, <see cref="TaskRow.Children"/>).</summary>
+    public static IReadOnlyList<TaskGroup> BoardOf(string projectId)
+        => [.. OfProject(projectId).Select(group => group with { Rows = [.. group.Rows.Where(row => row.Depth == 0)] })];
+
+    /// <summary>The calendar of a project (its view <c>calendar</c>): the days of a month or a week with their tasks (sub-tasks too, the later dates of a
+    /// repeating task as occurrences) and the tasks without a date (its own tasks, not the sub-tasks).</summary>
+    public static (IReadOnlyList<CalendarDay> Days, IReadOnlyList<TaskRow> Undated) CalendarOf(string projectId, string mode, DateOnly anchor)
+    {
+        var rows = Tree(Open().Where(task => task.ProjectId == projectId).ToList());
+        return (ProjectCalendar.Days(mode, anchor, AppClock.Today, rows), [.. rows.Where(row => row.Task.DueDate is null && row.Depth == 0)]);
+    }
+
     /// <summary>The open tasks of a label.</summary>
     public static IReadOnlyList<TaskRow> OfLabel(string labelId)
         => Rows(Open().Where(task => task.Labels.Contains(labelId)).OrderBy(task => task.DueDate is null).ThenBy(task => task.DueDate).ThenBy(task => task.Priority));
@@ -275,6 +288,47 @@ public static class TaskService
     {
         var fresh = Find(task.Id) ?? task;
         return SaveAsync(fresh with { ProjectId = projectId, SectionId = sectionId, ParentId = fresh.ProjectId == projectId ? fresh.ParentId : null }, fresh, cancellationToken);
+    }
+
+    /// <summary>A task dropped onto a day of the calendar: that day, its time and repetition stay (a repeating task moves only this date, as MatDo's
+    /// <c>SetDueAsync</c> and the iPhone's <c>Schedule.resolve</c>); no day clears the date, the time and the repetition.</summary>
+    public static Task<TaskItem> ScheduleOnAsync(TaskItem task, DateOnly? day, CancellationToken cancellationToken = default)
+    {
+        var fresh = Find(task.Id) ?? task;
+        var changed = day is null
+            ? fresh with { DueDate = null, DueTime = null, Recurrence = null, RecurrenceText = null }
+            : fresh with { DueDate = day };
+        return SaveAsync(changed, fresh, cancellationToken);
+    }
+
+    /// <summary>
+    /// A card dropped into a column of the board: the section of its project (null: none), its sub-tasks along (any depth), a sub-task becomes a task of
+    /// its own; then the order of that column (<paramref name="columnOrder"/>, the ids top to bottom), when given.
+    /// </summary>
+    public static async Task<TaskItem> MoveToSectionAsync(TaskItem task, string? sectionId, IReadOnlyList<string>? columnOrder = null, CancellationToken cancellationToken = default)
+    {
+        var fresh = Find(task.Id) ?? task;
+        if (sectionId is not null && ProjectService.Find(fresh.ProjectId)?.Sections.Any(section => section.Id == sectionId) != true)
+        {
+            throw new BusinessException("Diesen Abschnitt gibt es im Projekt nicht.");
+        }
+
+        var saved = fresh;
+        if (fresh.SectionId != sectionId || fresh.ParentId is not null)
+        {
+            saved = await SaveAsync(fresh with { SectionId = sectionId, ParentId = null }, fresh, cancellationToken);
+            foreach (var child in TaskRules.DescendantsOf(fresh.Id, All()).Where(child => child.SectionId != sectionId).ToList())
+            {
+                await SaveAsync(child with { SectionId = sectionId }, child, cancellationToken);
+            }
+        }
+
+        if (columnOrder is { Count: > 1 })
+        {
+            await ReorderAsync(columnOrder, cancellationToken);
+        }
+
+        return Find(saved.Id) ?? saved;
     }
 
     /// <summary>The order of tasks within one list: <paramref name="taskIds"/> in their new order.</summary>

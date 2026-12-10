@@ -37,6 +37,13 @@ public sealed class TaskViewPage : UserControl
     private readonly EmptyState _empty = new("check-circle", "Alles erledigt", "Hier ist nichts offen. Schreib oben, was zu tun ist.");
     private readonly Button _newList = Ui.Button("plus", "Neue Liste", "MatButton.Primary");
     private readonly EmptyState _noList;
+    private readonly TaskBoard _board = new();
+    private readonly TaskCalendar _calendar = new();
+    private readonly ToggleButton _asList = ViewToggle("list", "Liste");
+    private readonly ToggleButton _asBoard = ViewToggle("columns", "Kanban");
+    private readonly ToggleButton _asCalendar = ViewToggle("calendar", "Kalender");
+    private readonly StackPanel _viewSwitch;
+    private string? _calendarProject;
 
     public TaskViewPage()
     {
@@ -68,6 +75,19 @@ public sealed class TaskViewPage : UserControl
                 Ui.MainOf(this)?.ShowLabelForm(id);
             }
         };
+        _board.Message = _calendar.Message = _frame.Message;
+        _board.Opened += (_, task) => Ui.MainOf(this)?.ShowTaskForm(task.Id);
+        _calendar.Opened += (_, task) => Ui.MainOf(this)?.ShowTaskForm(task.Id);
+        _board.Changed += (_, _) => Refresh();
+        _calendar.Changed += (_, _) => Refresh();
+        _board.Sections = _list.Sections;
+        _board.AddColumn += async (_, _) => await AddSectionAsync();
+        _asList.Click += async (_, _) => await SetViewAsync(ProjectViews.List);
+        _asBoard.Click += async (_, _) => await SetViewAsync(ProjectViews.Board);
+        _asCalendar.Click += async (_, _) => await SetViewAsync(ProjectViews.Calendar);
+        _viewSwitch = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 2, Margin = new Thickness(0, 0, 8, 0), Children = { _asList, _asBoard, _asCalendar } };
+        Avalonia.Automation.AutomationProperties.SetName(_viewSwitch, "Ansicht des Projekts");
+        _frame.AddHeaderButton(_viewSwitch);
         _frame.AddHeaderButton(_addSection);
         _frame.AddHeaderButton(_editProject);
         _frame.AddHeaderButton(_editLabel);
@@ -87,6 +107,15 @@ public sealed class TaskViewPage : UserControl
     internal TaskList List => _list;
 
     internal PageFrame Frame => _frame;
+
+    internal TaskBoard Board => _board;
+
+    internal TaskCalendar Calendar => _calendar;
+
+    /// <summary>The view the page shows now (list, board, calendar: the project's).</summary>
+    internal string ShownView { get; private set; } = ProjectViews.List;
+
+    internal ToggleButton ViewButton(string view) => view switch { ProjectViews.Board => _asBoard, ProjectViews.Calendar => _asCalendar, _ => _asList };
 
     public void ShowMessage(string message, InfoSeverity severity) => _frame.Message.Show(message, severity);
 
@@ -112,6 +141,7 @@ public sealed class TaskViewPage : UserControl
         _frame.ShowTools(hasList);
         _list.Empty = hasList ? _empty : _noList;
         _addSection.IsVisible = _editProject.IsVisible = View == TaskView.Project;
+        _viewSwitch.IsVisible = View is TaskView.Project or TaskView.Inbox && hasList;
         _editLabel.IsVisible = View == TaskView.Label;
         _addSection.IsEnabled = writable;
         _quickAdd.IsEnabled = writable;
@@ -170,11 +200,81 @@ public sealed class TaskViewPage : UserControl
                 var detail = project?.TeamName is { } team ? $" · Team {team}" : project?.IsArchived == true ? " · archiviert" : "";
                 _frame.Subtitle = Count(groups.Sum(group => group.Rows.Count)) + detail;
                 _quickAdd.Defaults = new QuickAddDefaults(ProjectId: project?.Id);
-                _list.Show(groups);
-                break;
+                ShowProject(project, groups);
+                return;
             }
         }
 
+        ShowBody(ProjectViews.List);
+        Warn();
+    }
+
+    /// <summary>A project (or the inbox) in its view: the list, the board or the calendar.</summary>
+    private void ShowProject(TaskProject? project, IReadOnlyList<TaskGroup> groups)
+    {
+        var view = project is null ? ProjectViews.List : ProjectViews.Of(project.View);
+        _asList.IsChecked = view == ProjectViews.List;
+        _asBoard.IsChecked = view == ProjectViews.Board;
+        _asCalendar.IsChecked = view == ProjectViews.Calendar;
+        _asList.IsEnabled = _asBoard.IsEnabled = _asCalendar.IsEnabled = project is not null && LibraryService.CanWrite;
+        if (view == ProjectViews.Board && project is not null)
+        {
+            _board.Show(project, TaskService.BoardOf(project.Id));
+        }
+        else if (view == ProjectViews.Calendar && project is not null)
+        {
+            if (_calendarProject != project.Id)
+            {
+                // another project starts at today; the same one keeps the month it shows
+                _calendar.Anchor = AppClock.Today;
+                _calendarProject = project.Id;
+            }
+
+            _calendar.Show(project);
+        }
+        else
+        {
+            _list.Show(groups);
+        }
+
+        ShowBody(view);
+        Warn();
+    }
+
+    private void ShowBody(string view)
+    {
+        ShownView = view;
+        Control body = view == ProjectViews.Board ? _board : view == ProjectViews.Calendar ? _calendar : _list;
+        if (!ReferenceEquals(_frame.Body, body))
+        {
+            _frame.Body = body;
+        }
+    }
+
+    /// <summary>Switches the project's view (saved with the project, so every device shows it).</summary>
+    internal async Task SetViewAsync(string view)
+    {
+        var project = View == TaskView.Inbox ? ProjectService.Inbox() : ProjectService.Find(Id);
+        if (project is not null)
+        {
+            await PageActions.RunAsync(_frame.Message, () => ProjectService.SetViewAsync(project, view));
+        }
+
+        Refresh();
+    }
+
+    private static ToggleButton ViewToggle(string icon, string text)
+    {
+        var toggle = new ToggleButton
+        {
+            Content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6, Children = { new MatIcon { Icon = icon, Size = 16 }, new TextBlock { Text = text } } },
+        };
+        Avalonia.Automation.AutomationProperties.SetName(toggle, text);
+        return toggle;
+    }
+
+    private void Warn()
+    {
         if (LibraryService.ReadOnlyReason is { } reason && LibraryService.Current is not null && !_frame.Message.IsVisible)
         {
             _frame.Message.Show(reason, InfoSeverity.Warning);

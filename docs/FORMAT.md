@@ -18,6 +18,7 @@ person that wrote it last).
   "name": "Haus und Garten", "color": "#4073ff", "parentId": null,
   "isInbox": false, "isFavorite": true, "isArchived": false, "sortOrder": 2,
   "sections": [ { "id": "9a…", "name": "Planung", "sortOrder": 0 } ],
+  "view": "board",
   "teamId": null, "teamName": null
 }
 ```
@@ -27,6 +28,10 @@ their language): two devices that start a new list at the same moment write the 
 has another project with `isInbox` (written by hand or by an older client) keeps `inbox` and moves that project's tasks into it. In a MatDo list the
 inbox is MatDo's (its number, named in the person's language). `teamId`/`teamName` come only from MatDo (read only).
 `color` is one of MatDo's palette (`ProjectService.Colors`).
+`view` is how the project is shown: `list` (the default; a record without it is a list), `board` (Kanban: a column per section plus "Ohne
+Abschnitt") or `calendar` (the tasks by their due date). It belongs to the **project**, not to a device – as in Todoist: a project switched to Kanban on
+the iPhone opens as Kanban on the desktop and in MatDo's browser, for every member of a team. A client keeps a view it does not know as it came and
+shows the list for it. Whether the calendar shows a month or a week is a choice of each device (not in the record).
 
 ### Label
 

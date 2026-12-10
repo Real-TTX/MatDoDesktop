@@ -78,6 +78,11 @@ public sealed record TaskProject : ITaskRecord
 
     public IReadOnlyList<ProjectSection> Sections { get; init; } = [];
 
+    /// <summary>How the project is shown: <see cref="ProjectViews.List"/>, <see cref="ProjectViews.Board"/> or <see cref="ProjectViews.Calendar"/> (docs/FORMAT.md ›
+    /// Project). The project's, not a device's: every device and every member of a MatDo team sees the same. A newer client's view is kept as it came and
+    /// shown as the list (<see cref="ProjectViews.Of"/>).</summary>
+    public string View { get; init; } = ProjectViews.List;
+
     /// <summary>The team of a MatDo project (read only, only from MatDo).</summary>
     public string? TeamId { get; init; }
 
@@ -85,6 +90,21 @@ public sealed record TaskProject : ITaskRecord
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; init; }
+}
+
+/// <summary>The views of a project (<see cref="TaskProject.View"/>, the field <c>view</c> of the format and of MatDo's app API).</summary>
+public static class ProjectViews
+{
+    public const string List = "list";
+
+    public const string Board = "board";
+
+    public const string Calendar = "calendar";
+
+    /// <summary>The view a stored value is shown as: the board or the calendar, anything else (missing, a newer client's) the list.</summary>
+    public static string Of(string? value) => value is Board or Calendar ? value : List;
+
+    public static bool IsKnown(string? value) => value is List or Board or Calendar;
 }
 
 /// <summary>A label of tasks.</summary>
