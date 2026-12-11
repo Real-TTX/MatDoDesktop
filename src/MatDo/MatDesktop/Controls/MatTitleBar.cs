@@ -1,4 +1,4 @@
-// MatDesktop 0.3.2 – a copy from MatDesign, do not edit here
+// MatDesktop 0.5.1 – a copy from MatDesign, do not edit here
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -31,8 +31,14 @@ public sealed class MatTitleBar : Border
     /// <summary>The glyph of the close button on that red: white, as the system draws it.</summary>
     public const string WindowsCloseHoverGlyph = "#FFFFFF";
 
-    /// <summary>The room the traffic lights of macOS take at the left of the bar.</summary>
-    public const double MacTrafficLights = 78;
+    /// <summary>
+    /// The room the traffic lights of macOS take at the left of the bar: from <see cref="MacTrafficLightsLeft"/> three buttons of 14 with 6 between them, then the 18 before the logo that the
+    /// bar of Windows has at its left edge.
+    /// </summary>
+    public const double MacTrafficLights = 92;
+
+    /// <summary>Where <see cref="MatWindow.UseOwnTitleBar"/> puts the first traffic light, from the left edge; they are centred in the height of the bar.</summary>
+    public const double MacTrafficLightsLeft = 20;
 
     /// <summary>The glyphs of the caption buttons of Windows 11 on a 10 × 10 box, drawn with a line of 1 px (not icons of the sprite: they are the system's shapes).</summary>
     public static class Glyphs
@@ -240,7 +246,7 @@ public sealed class MatTitleBar : Border
     /// <summary>
     /// The logo, the name and the word mark. The word mark is the third child of the brand and stays there while it is the same control: it is taken out only when
     /// <see cref="WordMark"/> names another one. Up to 0.3.1 it was taken out and put back on every refresh, also on every change of the window state, and on Windows it could
-    /// come back unmeasured after a minimised or maximised window: only the logo showed until the menu was folded and opened (ThixDo 2026-12-02, ThixSense 2026-12-03).
+    /// come back unmeasured after a minimised or maximised window: only the logo showed until the menu was folded and opened (ThixPhoto 2026-12-02, ThixSense 2026-12-03).
     /// </summary>
     private void RefreshBrand()
     {

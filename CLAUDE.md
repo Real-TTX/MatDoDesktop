@@ -45,7 +45,8 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
   shortcuts, every window); CI runs it after every Windows publish.
 - **The MatCloud contract** (`src/MatDo.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/MatDo.Core`. Collections: `libraries`, `projects`, `labels`, `tasks`, `settings`.
-- **MatDesktop** (`src/MatDo/MatDesktop/`) is a COPY from MatDesign: never edit it here (the sidebar is our own `Controls/TaskSidebar`).
+- **MatDesktop** (`src/MatDo/MatDesktop/`, 0.5.1) is a COPY from MatDesign: never edit it here (the sidebar is our own `Controls/TaskSidebar`).
+  The menu of the program on macOS (MatAppMenu: `DisableDefaultApplicationMenuItems = true` in the `MacOSPlatformOptions` of `Program.BuildAvaloniaApp` – not `UseMatAppMenu()`, which those options would undo – and `MatAppMenu.Install` in `App.Initialize`): „Über MatDo“ opens the About page, „Einstellungen …“ (⌘,) the settings page (both through `ShowMainWindow`, also when the window is hidden); „MatDo beenden“ (⌘Q) = `ExitApplication`, the tray's Beenden.
 - **The parser** (`src/MatDo.Core/Parsing/QuickAddParser.cs`, `Recurrence.cs`, `Dates.cs`) is a COPY of MatDo's `Services/Parsing/QuickAddParser.cs`,
   `Services/Recurrence.cs` and `Services/Dates.cs` (only the namespace changed; `Texts.cs` holds `KeywordKind` and the EN/DE texts it needs).
   **Change both repositories together**; `tests/MatDo.Tests/Parsing` are MatDo's tests of it.
