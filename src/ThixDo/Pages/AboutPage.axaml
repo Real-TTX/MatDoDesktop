@@ -7,7 +7,7 @@
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="36,28" MaxWidth="680" HorizontalAlignment="Left" Spacing="18">
-        <TextBlock Text="Über ThixDo" Theme="{StaticResource MatText.PageTitle}" />
+        <TextBlock Text="Über MatDo" Theme="{StaticResource MatText.PageTitle}" />
         <!-- What the window did meanwhile (a record saved in a form opened from here) -->
         <controls:InfoBar x:Name="PageMessage" Margin="0" />
         <Border Theme="{StaticResource MatCard}" Padding="24">
@@ -16,9 +16,10 @@
               <Image Source="/Assets/logo-256.png" Width="88" Height="88" RenderOptions.BitmapInterpolationMode="HighQuality" />
               <StackPanel VerticalAlignment="Center" Spacing="4">
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
-                  <Run Text="Thix" /><Run Text="Do" Foreground="{DynamicResource Mat.AccentText}" />
+                  <Run Text="Mat" /><Run Text="Do" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="Aufgaben, Projekte und Listen – für Windows und macOS" Theme="{StaticResource MatText.Muted}" />
+                <TextBlock Text="MatDo Desktop – für Windows und macOS" FontWeight="SemiBold" />
+                <TextBlock Text="Aufgaben, Projekte und Listen" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>
             </StackPanel>
@@ -36,7 +37,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="ThixDo ist die Aufgaben-App der Thix-Familie, die Schwester von MatDo: Schnelleingabe in einer Zeile („Rasen mähen morgen 17 Uhr #Haus @draußen p2“), Eingang, Heute, Demnächst, Projekte mit Abschnitten und Unteraufgaben, Labels, wiederkehrende Aufgaben, Erinnerungen – ohne Datenbank, die nur ein Computer lesen kann: Jede Aufgabe ist eine lesbare JSON-Datei. Eine Liste kann ein Ordner auf diesem Computer sein, eine Freigabe auf der NAS (mehrere Computer sehen dieselbe Liste), die ThixCloud-Liste deines Kontos oder ein MatDo-Server." />
+                       Text="MatDo Desktop ist MatDo für Windows und macOS: Schnelleingabe in einer Zeile („Rasen mähen morgen 17 Uhr #Haus @draußen p2“), Eingang, Heute, Demnächst, Projekte mit Abschnitten und Unteraufgaben, Labels, wiederkehrende Aufgaben, Erinnerungen – ohne Datenbank, die nur ein Computer lesen kann: Jede Aufgabe ist eine lesbare JSON-Datei. Eine Liste kann ein Ordner auf diesem Computer sein, eine Freigabe auf der NAS (mehrere Computer sehen dieselbe Liste), die ThixCloud-Liste deines Kontos oder ein MatDo-Server." />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
               <TextBlock Text="Kanal" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />

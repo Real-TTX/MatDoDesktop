@@ -27,7 +27,7 @@ public sealed class LibraryForm : UserControl
         new CardChoice("cloud", "cloud", "ThixCloud", "Die Liste deines ThixCloud-Kontos (eine je Konto): auf all deinen Geräten gleich – auch offline."),
         new CardChoice("folder", "hard-drive", "Ordner", "Ein Ordner auf diesem Computer oder einem Laufwerk, nur hier."),
         new CardChoice("share", "network", "Netzwerkfreigabe", "Eine Freigabe auf der NAS (SMB) – mehrere Computer öffnen sie zugleich."),
-        new CardChoice("matdo", "server", "MatDo", "Die Aufgaben deines MatDo-Servers – auch Team-Projekte. ThixDo arbeitet über dessen API."),
+        new CardChoice("matdo", "server", "MatDo", "Die Aufgaben deines MatDo-Servers – auch Team-Projekte. MatDo Desktop arbeitet über dessen API."),
     ]);
     private readonly StackPanel _folderPart = new();
     private readonly StackPanel _sharePart = new();
@@ -78,20 +78,20 @@ public sealed class LibraryForm : UserControl
             Spacing = 4,
             Children =
             {
-                _fields.Add(nameof(LibraryInput.Name), "Name", _name, "So heißt die Liste in ThixDo, z. B. „Privat“.", _generalTab),
+                _fields.Add(nameof(LibraryInput.Name), "Name", _name, "So heißt die Liste in MatDo, z. B. „Privat“.", _generalTab),
                 _fields.Add(nameof(LibraryInput.Kind), "Art", _kind, tab: _generalTab),
             },
         };
 
         _folderField = _fields.Add(nameof(LibraryInput.FolderPath), "Ordner", new DockPanel { Children = { Ui.Docked(browse, Dock.Right), _folder } },
-            "Hier legt ThixDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.", _connectionTab);
+            "Hier legt MatDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.", _connectionTab);
         _folderPart.Children.Add(_folderField);
         _sharePart.Children.Add(_fields.Add(nameof(LibraryInput.ShareAddress), "Freigabe", _share,
             "Jeder Computer mit derselben Freigabe sieht dieselbe Liste. Eine Datenbank liegt dort nicht – nur lesbare Dateien.", _connectionTab));
         _sharePart.Children.Add(FormFields.Pair(
             _fields.Add(nameof(LibraryInput.UserName), "Benutzername", _userName, "Leer: die Anmeldung von Windows bzw. macOS.", _connectionTab),
             _fields.Add(nameof(LibraryInput.Password), "Passwort", _password, "Bleibt auf diesem Computer (verschlüsselt), nie in der Cloud.", _connectionTab)));
-        var codeHint = new TextBlock { Text = "Bestätige diesen Code im Browser. ThixDo verbindet sich, sobald du dort „Erlauben“ gewählt hast.", TextWrapping = TextWrapping.Wrap }
+        var codeHint = new TextBlock { Text = "Bestätige diesen Code im Browser. Die App verbindet sich, sobald du dort „Erlauben“ gewählt hast.", TextWrapping = TextWrapping.Wrap }
             .Themed("MatText.Muted");
         var cancelSignIn = Ui.Button("x", "Abbrechen");
         cancelSignIn.Click += (_, _) => _signingIn?.Cancel();
@@ -116,7 +116,7 @@ public sealed class LibraryForm : UserControl
         _matDoPart.Children.Add(_fields.Add(nameof(LibraryInput.ServerUrl), "Adresse von MatDo", _serverUrl, tab: _connectionTab));
         _matDoPart.Children.Add(_fields.Add(nameof(LibraryInput.Token), "Anmeldung",
             new DockPanel { Children = { Ui.Docked(_signIn, Dock.Left), Ui.Docked(_openInMatDo, Dock.Left), _account } },
-            "ThixDo öffnet MatDo im Browser; dort meldest du dich an und erlaubst diesen Computer für dein Konto. Er bekommt einen eigenen Zugang, der verschlüsselt auf diesem Computer bleibt, nie in der Cloud. " +
+            "Die App öffnet MatDo im Browser; dort meldest du dich an und erlaubst diesen Computer für dein Konto. Er bekommt einen eigenen Zugang, der verschlüsselt auf diesem Computer bleibt, nie in der Cloud. " +
             "In MatDo unter Einstellungen › Verbundene Apps trennst du ihn wieder.", _connectionTab));
         _matDoPart.Children.Add(_codeCard);
         _connectionTab.Content = new StackPanel { Spacing = 4, Children = { _folderPart, _sharePart, _matDoPart } };
@@ -189,7 +189,7 @@ public sealed class LibraryForm : UserControl
     };
 
     internal static Task<bool> ConfirmDeleteAsync(Control owner, Library library) => ConfirmDialog.AskAsync(Ui.WindowOf(owner), $"„{library.Name}“ entfernen?",
-        "ThixDo vergisst die Liste auf diesem Computer (mit der Cloud auf allen). Die Aufgaben bleiben, wo sie sind – du kannst sie jederzeit wieder als Liste anlegen.",
+        "MatDo vergisst die Liste auf diesem Computer (mit der Cloud auf allen). Die Aufgaben bleiben, wo sie sind – du kannst sie jederzeit wieder als Liste anlegen.",
         "Entfernen", isDestructive: true);
 
     public void Load(Guid? id)
@@ -249,10 +249,10 @@ public sealed class LibraryForm : UserControl
         _matDoPart.IsVisible = Kind == LibraryKind.MatDo;
         _folderField.Hint = Kind == LibraryKind.Cloud
             ? "Leer: Dokumente/ThixDo/<Name>. Hier liegt die lesbare Kopie; die ThixCloud gleicht sie mit deinen anderen Geräten ab."
-            : "Hier legt ThixDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.";
+            : "Hier legt MatDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.";
         if (Kind == LibraryKind.Cloud && !CloudSyncService.IsConnected)
         {
-            _frame.Message.Show("Für eine ThixCloud-Liste verbinde ThixDo zuerst mit der ThixCloud (Einstellungen › ThixCloud).", InfoSeverity.Warning);
+            _frame.Message.Show("Für eine ThixCloud-Liste verbinde MatDo zuerst mit der ThixCloud (Einstellungen › ThixCloud).", InfoSeverity.Warning);
         }
         else if (Kind == LibraryKind.MatDo && !AccessPolicy.IsLibraryKindAllowed(LibraryKind.MatDo))
         {

@@ -221,7 +221,7 @@ public sealed class TaskForm : UserControl
         }
         else if (_task.FormatVersion > LibraryLayout.FormatVersion)
         {
-            _frame.Message.Show("Diese Aufgabe stammt von einer neueren ThixDo-Version und wird nur gelesen.", InfoSeverity.Warning);
+            _frame.Message.Show("Diese Aufgabe stammt von einer neueren MatDo-Version und wird nur gelesen.", InfoSeverity.Warning);
         }
     }
 

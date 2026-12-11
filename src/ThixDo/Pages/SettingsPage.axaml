@@ -25,7 +25,7 @@
                   <ComboBoxItem Content="Dunkel" />
                 </ComboBox>
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="Bei der Anmeldung starten" BorderThickness="0" Description="ThixDo startet unsichtbar im Infobereich / in der Menüleiste und hält die Liste auf dem neuesten Stand (Änderungen anderer Computer, fällige Serien).">
+              <mat:MatSettingRow Title="Bei der Anmeldung starten" BorderThickness="0" Description="MatDo startet unsichtbar im Infobereich / in der Menüleiste und hält die Liste auf dem neuesten Stand (Änderungen anderer Computer, fällige Serien).">
                 <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" AutomationProperties.Name="Bei der Anmeldung starten" />
               </mat:MatSettingRow>
             </StackPanel>
@@ -38,7 +38,7 @@
                 <NumericUpDown x:Name="WatchIntervalBox" Minimum="3" Maximum="3600" Increment="1" FormatString="0" Width="160" AutomationProperties.Name="Änderungen prüfen alle Sekunden" />
               </mat:MatSettingRow>
               <mat:MatFormField controls:FormErrors.Field="WatchIntervalSeconds" Margin="0" />
-              <mat:MatSettingRow Title="Erinnerungen" Description="Eine Mitteilung zur Uhrzeit einer Aufgabe (ThixDo läuft dafür im Infobereich / in der Menüleiste).">
+              <mat:MatSettingRow Title="Erinnerungen" Description="Eine Mitteilung zur Uhrzeit einer Aufgabe (MatDo läuft dafür im Infobereich / in der Menüleiste).">
                 <ToggleSwitch x:Name="NotifyRemindersSwitch" OnContent="" OffContent="" AutomationProperties.Name="Erinnerungen" />
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="Schnelleingabe von überall" x:Name="HotkeyRow" Description="Dieses Tastenkürzel öffnet die Schnelleingabe aus jedem Programm. Leer: keines.">
@@ -80,7 +80,7 @@
                 <!-- The first way: in the browser -->
                 <StackPanel x:Name="BrowserSignIn" Margin="0,6,0,0">
                   <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,12"
-                             Text="Die Anmeldung öffnet sich im Browser: Melde dich dort an – mit deinem Konto der MatCloud oder über MatIdentity – und bestätige den Code, den ThixDo dir zeigt." />
+                             Text="Die Anmeldung öffnet sich im Browser: Melde dich dort an – mit deinem Konto der MatCloud oder über MatIdentity – und bestätige den Code, den MatDo dir zeigt." />
                   <controls:ActionBar>
                     <Button x:Name="BrowserConnectButton" Theme="{StaticResource MatButton.Primary}" Click="OnBrowserConnectClick">
                       <controls:IconLabel Icon="globe" Text="Im Browser anmelden" />
@@ -99,7 +99,7 @@
                                          FontWeight="SemiBold" LetterSpacing="3" Foreground="{DynamicResource Mat.AccentText}" AutomationProperties.Name="Code" />
                     <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="Bestätige den Code im Browser." />
                     <TextBlock x:Name="BrowserCodeHint" Theme="{StaticResource MatText.Muted}"
-                               Text="Melde dich auf der Seite der MatCloud an und prüfe, dass dort derselbe Code steht. ThixDo verbindet sich, sobald du bestätigt hast." />
+                               Text="Melde dich auf der Seite der MatCloud an und prüfe, dass dort derselbe Code steht. MatDo verbindet sich, sobald du bestätigt hast." />
                     <controls:ActionBar Margin="0,4,0,0">
                       <Button x:Name="OpenLinkButton" Click="OnOpenLinkClick">
                         <controls:IconLabel Icon="external" Text="Seite erneut öffnen" />
@@ -191,7 +191,7 @@
                 <ToggleSwitch x:Name="CheckUpdatesSwitch" OnContent="" OffContent="" AutomationProperties.Name="Automatisch nach Updates suchen" />
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="Updates automatisch installieren" BorderThickness="0"
-                                 Description="Full-Auto-Update: neue Versionen werden ohne Rückfrage installiert, ThixDo startet danach neu im Hintergrund.">
+                                 Description="Full-Auto-Update: neue Versionen werden ohne Rückfrage installiert, MatDo startet danach neu im Hintergrund.">
                 <ToggleSwitch x:Name="AutoInstallSwitch" OnContent="" OffContent="" AutomationProperties.Name="Updates automatisch installieren" />
               </mat:MatSettingRow>
             </StackPanel>
@@ -206,7 +206,7 @@
                 </Button>
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="Problembericht" x:Name="LogFolderRow"
-                                 Description="Stürzt ThixDo ab oder hängt es, steht ein Bericht im Log-Ordner – schick ihn mit, wenn du ein Problem meldest.">
+                                 Description="Stürzt MatDo ab oder hängt es, steht ein Bericht im Log-Ordner – schick ihn mit, wenn du ein Problem meldest.">
                 <Button Click="OnOpenLogFolderClick">
                   <controls:IconLabel Icon="file-text" Text="Log-Ordner öffnen" />
                 </Button>
@@ -218,7 +218,7 @@
                 </Button>
               </mat:MatSettingRow>
               <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,16,0,0"
-                         Text="Administratoren können ThixDo per Richtlinie einschränken (LockConfiguration, DisableCloud, DisableUpdates, DisableDelete, DisableMatDo) – unter Windows in HKLM\SOFTWARE\Policies\ThixDo, unter macOS per Konfigurationsprofil info.schmoldt.thixdo." />
+                         Text="Administratoren können MatDo per Richtlinie einschränken (LockConfiguration, DisableCloud, DisableUpdates, DisableDelete, DisableMatDo) – unter Windows in HKLM\SOFTWARE\Policies\ThixDo, unter macOS per Konfigurationsprofil info.schmoldt.thixdo." />
             </StackPanel>
           </TabItem>
         </TabControl>

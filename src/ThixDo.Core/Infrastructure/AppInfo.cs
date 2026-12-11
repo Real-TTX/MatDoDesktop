@@ -18,7 +18,17 @@ public static class AppInfo
     private static Pinned? _pinned;
     private static string? _machineNameForTests;
 
+    /// <summary>
+    /// The technical name: program and data folders, single instance, the shortcuts of old versions, user agent. It stays ThixDo
+    /// (Matthix.Apps docs/NAMING.md §5), so installations, data and accounts carry on.
+    /// </summary>
     public const string ProductName = "ThixDo";
+
+    /// <summary>The name the person sees everywhere (window, menu bar, Start menu, tray, setup): the desktop client of MatDo carries its name.</summary>
+    public const string DisplayName = "MatDo";
+
+    /// <summary>The name with its variant: only under "Über" (NAMING.md §3).</summary>
+    public const string AboutName = "MatDo Desktop";
 
     /// <summary>e.g. 0.1.42-20261114, nightly-43-20261114 or local-20261114.</summary>
     public static string Version => _pinned?.Version ?? BuiltVersion;
@@ -29,7 +39,7 @@ public static class AppInfo
     public static int BuildNumber => _pinned?.BuildNumber ?? BuiltNumber;
 
     /// <summary>owner/name of the GitHub repository that publishes the builds.</summary>
-    public static string Repository { get; } = ReadMetadata("ThixDoRepository") ?? "Real-TTX/ThixDo";
+    public static string Repository { get; } = ReadMetadata("ThixDoRepository") ?? "Real-TTX/MatDoDesktop";
 
     public static bool IsLocalBuild => Channel == "local";
 

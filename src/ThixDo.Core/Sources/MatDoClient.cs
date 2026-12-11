@@ -153,7 +153,7 @@ internal sealed class MatDoClient : IDisposable
 
         var start = await ReadAsync<MatDoDeviceStart>(response, cancellationToken);
         return string.IsNullOrEmpty(start.DeviceCode) || string.IsNullOrEmpty(start.VerificationUrl)
-            ? throw new StorageException(StorageErrorKind.Unknown, "MatDo hat etwas geantwortet, das ThixDo nicht lesen kann (ist es wirklich MatDo?).")
+            ? throw new StorageException(StorageErrorKind.Unknown, "Der Server hat etwas geantwortet, das diese App nicht lesen kann (ist es wirklich ein MatDo-Server?).")
             : start;
     }
 
@@ -223,7 +223,7 @@ internal sealed class MatDoClient : IDisposable
         }
         catch (JsonException ex)
         {
-            throw new StorageException(StorageErrorKind.Unknown, "MatDo hat etwas geantwortet, das ThixDo nicht lesen kann (ist es wirklich MatDo?).", ex);
+            throw new StorageException(StorageErrorKind.Unknown, "Der Server hat etwas geantwortet, das diese App nicht lesen kann (ist es wirklich ein MatDo-Server?).", ex);
         }
     }
 
@@ -311,7 +311,7 @@ internal sealed class MatDoClient : IDisposable
         }
         catch (JsonException ex)
         {
-            throw new StorageException(StorageErrorKind.Unknown, "MatDo hat etwas geantwortet, das ThixDo nicht lesen kann (ist es wirklich MatDo?).", ex);
+            throw new StorageException(StorageErrorKind.Unknown, "Der Server hat etwas geantwortet, das diese App nicht lesen kann (ist es wirklich ein MatDo-Server?).", ex);
         }
     }
 
@@ -392,7 +392,7 @@ internal sealed class MatDoClient : IDisposable
     {
         "inbox" => "Den Eingang kann man nicht umbenennen, verschieben, archivieren oder löschen.",
         "cannot_reopen" => "Das lässt sich nicht mehr zurücknehmen – die Aufgabe wurde seitdem verschoben.",
-        "invalid_body" => "MatDo hat die Anfrage nicht verstanden (ist ThixDo zu alt?).",
+        "invalid_body" => "Der MatDo-Server hat die Anfrage nicht verstanden (ist diese App zu alt?).",
         null => "MatDo hat das abgelehnt.",
         _ when !string.IsNullOrWhiteSpace(error.Message) => error.Message!,
         _ => $"MatDo hat das abgelehnt ({error.Error}).",

@@ -169,7 +169,7 @@ public static class LibraryService
                 AccessPolicy.EnsureCloudAllowed();
                 if (!CloudSyncService.IsConnected)
                 {
-                    throw new BusinessException("Verbinde ThixDo zuerst mit der ThixCloud (Einstellungen › ThixCloud).", nameof(LibraryInput.Kind));
+                    throw new BusinessException("Verbinde MatDo zuerst mit der ThixCloud (Einstellungen › ThixCloud).", nameof(LibraryInput.Kind));
                 }
 
                 if (existing is null && List().Any(library => library.Kind == LibraryKind.Cloud))

@@ -255,7 +255,7 @@ jobs:
           if [ "$channel" = "release" ]; then prerelease=""; title="ThixDo (Release-Kanal)"; else prerelease="--prerelease"; title="ThixDo (Nightly-Kanal)"; fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
-              --notes "Neuester Build des Kanals ${channel}. Windows: ThixDoSetup.exe installiert oder aktualisiert ThixDo. macOS: ThixDo-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und ThixDo in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
+              --notes "Neuester Build des Kanals ${channel}. Windows: ThixDoSetup.exe installiert oder aktualisiert MatDo. macOS: ThixDo-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatDo in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
           fi
           gh release upload "$tag" artifacts/ThixDoSetup.exe artifacts/ThixDo-macOS-*.zip artifacts/ThixDo-macOS-*.dmg --clobber
           gh release upload "$tag" artifacts/thixdo-update.json --clobber

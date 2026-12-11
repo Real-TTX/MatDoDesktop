@@ -388,7 +388,7 @@ public static class TaskService
 
         if (task.Recurrence is { Length: > 0 } rule && !Recurrence.IsValid(rule))
         {
-            throw new BusinessException("Diese Wiederholung kennt ThixDo nicht.", nameof(TaskItem.Recurrence));
+            throw new BusinessException("Diese Wiederholung kennt MatDo nicht.", nameof(TaskItem.Recurrence));
         }
 
         if (task.IsRepeating && task.DueDate is null)

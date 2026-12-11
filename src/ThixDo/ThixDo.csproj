@@ -13,7 +13,7 @@
     <RootNamespace>ThixDo</RootNamespace>
     <ApplicationIcon>Assets\thixdo.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <AssemblyTitle>ThixDo</AssemblyTitle>
+    <AssemblyTitle>MatDo</AssemblyTitle>
     <AvaloniaVersion>11.3.22</AvaloniaVersion>
     <!-- Bindings in data templates resolve by reflection (the rows are plain view models). -->
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>

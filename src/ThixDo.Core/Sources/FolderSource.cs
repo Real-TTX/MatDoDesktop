@@ -66,7 +66,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         // a list of a newer ThixDo (a newer format) is only read: this one does not know what the newer one writes
         if (LibraryFiles.ReadManifest(root) is { FormatVersion: > LibraryLayout.FormatVersion } newer)
         {
-            _readOnlyReason = $"Diese Liste stammt von einer neueren ThixDo-Version (Format {newer.FormatVersion}) und wird nur gelesen. Aktualisiere ThixDo.";
+            _readOnlyReason = $"Diese Liste stammt von einer neueren MatDo-Version (Format {newer.FormatVersion}) und wird nur gelesen. Aktualisiere MatDo.";
             Log.Warning($"List {Library.Id}: format {newer.FormatVersion} of a newer ThixDo, read only");
             return;
         }
@@ -89,7 +89,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            _readOnlyReason = "In diesen Ordner darf ThixDo nicht schreiben – die Liste wird nur gelesen.";
+            _readOnlyReason = "In diesen Ordner darf MatDo nicht schreiben – die Liste wird nur gelesen.";
             Log.Warning($"List {Library.Id}: read only ({ex.GetType().Name})");
         }
     }
@@ -318,7 +318,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
             var current = ReadRecord(LibraryLayout.ToLocal(root, existing.Path), LibraryIndex.KindOf(record)) as T ?? (T)existing.Record;
             if (current.FormatVersion > LibraryLayout.FormatVersion)
             {
-                throw new BusinessException("Das wurde mit einer neueren ThixDo-Version gespeichert und lässt sich hier nur lesen. Aktualisiere ThixDo.");
+                throw new BusinessException("Das wurde mit einer neueren MatDo-Version gespeichert und lässt sich hier nur lesen. Aktualisiere MatDo.");
             }
 
             if (original is not null && current.Revision != original.Revision)

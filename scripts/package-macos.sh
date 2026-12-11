@@ -47,9 +47,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key>
   <string>info.schmoldt.thixdo</string>
   <key>CFBundleName</key>
-  <string>ThixDo</string>
+  <string>MatDo</string>
   <key>CFBundleDisplayName</key>
-  <string>ThixDo</string>
+  <string>MatDo</string>
+  <key>LSHasLocalizedDisplayName</key>
+  <true/>
   <key>CFBundleExecutable</key>
   <string>ThixDo</string>
   <key>CFBundleIconFile</key>
@@ -61,7 +63,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key>
   <string>${build}</string>
   <key>CFBundleGetInfoString</key>
-  <string>ThixDo ${version}</string>
+  <string>MatDo Desktop ${version}</string>
   <key>NSHumanReadableCopyright</key>
   <string>© Matthias Schmoldt</string>
   <key>LSMinimumSystemVersion</key>
@@ -73,18 +75,25 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key>
   <string>de</string>
   <key>NSDesktopFolderUsageDescription</key>
-  <string>ThixDo liest und schreibt Bibliotheken und Belege auf deinem Schreibtisch.</string>
+  <string>MatDo liest und schreibt Bibliotheken und Belege auf deinem Schreibtisch.</string>
   <key>NSDocumentsFolderUsageDescription</key>
-  <string>ThixDo liest und schreibt Bibliotheken, PDFs und Belege in deinen Dokumenten.</string>
+  <string>MatDo liest und schreibt Bibliotheken, PDFs und Belege in deinen Dokumenten.</string>
   <key>NSDownloadsFolderUsageDescription</key>
-  <string>ThixDo nimmt auf Wunsch Belege aus deinen Downloads.</string>
+  <string>MatDo nimmt auf Wunsch Belege aus deinen Downloads.</string>
   <key>NSRemovableVolumesUsageDescription</key>
-  <string>ThixDo öffnet Bibliotheken auf externen Laufwerken.</string>
+  <string>MatDo öffnet Bibliotheken auf externen Laufwerken.</string>
   <key>NSNetworkVolumesUsageDescription</key>
-  <string>ThixDo öffnet Bibliotheken auf Netzwerkfreigaben und der NAS (SMB).</string>
+  <string>MatDo öffnet Bibliotheken auf Netzwerkfreigaben und der NAS (SMB).</string>
 </dict>
 </plist>
 PLIST
+
+# The bundle stays ThixDo.app (updates and the launcher find it there, Matthix.Apps docs/NAMING.md §5); Finder, Dock and Launchpad show
+# the name of the product through the localized display name.
+for lang in de en Base; do
+  mkdir -p "$app/Contents/Resources/$lang.lproj"
+  printf '"CFBundleDisplayName" = "MatDo";\n"CFBundleName" = "MatDo";\n' > "$app/Contents/Resources/$lang.lproj/InfoPlist.strings"
+done
 
 # Ad-hoc signature: Apple Silicon runs only signed code. A Developer ID signature + notarization can replace it later.
 codesign --force --deep --sign - "$app"
@@ -99,7 +108,7 @@ cp -R "$app" "$dmg_root/"
 ln -s /Applications "$dmg_root/Programme"
 # hdiutil fails now and then with "Resource busy" on the CI runners (Spotlight, a disk image of the run before): try again a few times
 for attempt in 1 2 3 4 5; do
-  if hdiutil create -volname "ThixDo" -srcfolder "$dmg_root" -ov -format UDZO "$out/ThixDo-macOS-${arch}.dmg" >/dev/null; then
+  if hdiutil create -volname "MatDo" -srcfolder "$dmg_root" -ov -format UDZO "$out/ThixDo-macOS-${arch}.dmg" >/dev/null; then
     break
   fi
   if [ "$attempt" = 5 ]; then

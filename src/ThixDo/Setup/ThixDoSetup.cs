@@ -80,14 +80,14 @@ internal static class ThixDoSetup
             ],
             MatSetupMode.Update =>
             [
-                MatSetupStep.Welcome(string.Empty, Note("Ein laufendes ThixDo wird beendet und danach wieder gestartet. Listen und Einstellungen bleiben erhalten.")),
+                MatSetupStep.Welcome(string.Empty, Note("Ein laufendes MatDo wird beendet und danach wieder gestartet. Listen und Einstellungen bleiben erhalten.")),
             ],
             _ =>
             [
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    "ThixDo hält deine Aufgaben – mit Schnelleingabe, Projekten, Labels und Erinnerungen – auf diesem Computer, in der ThixCloud, auf der NAS (mehrere Computer sehen dieselbe Liste) oder auf deinem MatDo-Server. Alles liegt als lesbare JSON-Dateien.",
+                    "MatDo hält deine Aufgaben – mit Schnelleingabe, Projekten, Labels und Erinnerungen – auf diesem Computer, in der ThixCloud, auf der NAS (mehrere Computer sehen dieselbe Liste) oder auf deinem MatDo-Server. Alles liegt als lesbare JSON-Dateien.",
                     Note($"Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{programFolder}")),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],
@@ -95,9 +95,9 @@ internal static class ThixDoSetup
 
         var finish = isUninstall
             ? MatSetupStep.Finish(UninstalledText(deleteData: false), offersStart: false)
-            : MatSetupStep.Finish($"ThixDo {AppInfo.Version} ist installiert. Öffne es über das Startmenü oder das Symbol im Infobereich.");
+            : MatSetupStep.Finish($"{AppInfo.DisplayName} {AppInfo.Version} ist installiert. Öffne es über das Startmenü oder das Symbol im Infobereich.");
         var version = isUninstall ? installedVersion ?? AppInfo.Version : AppInfo.Version;
-        var window = new MatSetupWindow(new MatSetup(AppInfo.ProductName, version, AppInfo.Channel, mode, steps, work)
+        var window = new MatSetupWindow(new MatSetup(AppInfo.DisplayName, version, AppInfo.Channel, mode, steps, work)
         {
             Logo = Ui.Logo,
             WordMark = WordMark(),
@@ -128,7 +128,7 @@ internal static class ThixDoSetup
 
         if (config.AutomaticUpdates is { } updates)
         {
-            yield return MatSetupOption.AutomaticUpdates("Neue Versionen ohne Rückfrage, ThixDo startet danach neu") with { IsOn = updates.Default };
+            yield return MatSetupOption.AutomaticUpdates("Neue Versionen ohne Rückfrage, MatDo startet danach neu") with { IsOn = updates.Default };
         }
 
         // ThixDo opens no files: installer.json offers no file types, so there is no switch for them.

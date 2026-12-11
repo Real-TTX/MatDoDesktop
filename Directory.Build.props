@@ -8,7 +8,7 @@
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Company>Matthias Schmoldt</Company>
-    <Product>ThixDo</Product>
+    <Product>MatDo</Product>
     <Authors>Matthias Schmoldt</Authors>
     <Copyright>© Matthias Schmoldt</Copyright>
     <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
@@ -59,7 +59,7 @@
   <ItemGroup>
     <AssemblyMetadata Include="ThixDoChannel" Value="$(Channel)" />
     <AssemblyMetadata Include="ThixDoBuildNumber" Value="$(BuildNumber)" />
-    <AssemblyMetadata Include="ThixDoRepository" Value="Real-TTX/ThixDo" />
+    <AssemblyMetadata Include="ThixDoRepository" Value="Real-TTX/MatDoDesktop" />
   </ItemGroup>
 
 </Project>
