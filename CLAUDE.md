@@ -142,7 +142,7 @@ docs/                 CONCEPT.md, FORMAT.md, MATDO-API.md, images/ (snapshots)
   `ScheduleOnAsync` (keeps time and rule = this date only; `SetDueAsync` of the menus still snaps a repeating task to its rule's next day). Month
   or week: `AppSettings.CalendarWeek` of this computer. A drag goes only to what is on the screen (no scrolling while dragging): the menu's „Kein
   Datum“ and Alt+arrows reach the rest.
-- **Dragging** (11.12.2026): every drag goes through `TaskDrag` – a card of the task (tilted, with a shadow of `Mat.Overlay`) follows the pointer in the
+- **Dragging** (11.12.2026): every drag goes through `TaskDrag` – a card of the task (straight, with a shadow of `Mat.Overlay`) follows the pointer in the
   window's overlay layer and names the target (→ Planung, → Morgen, → Arbeit), the source stays faded, a line shows the place where an order counts,
   Esc puts it back. Over the menu a task goes onto Eingang or a project (`MoveToProjectAsync`, sub-tasks along) or Heute (`ScheduleOnAsync`);
   its own project and a task already due today are no targets (`TaskDrops.Describe`). The list drags in every view that can be written: within

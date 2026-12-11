@@ -17,7 +17,7 @@ namespace ThixDo.Controls;
 
 /// <summary>
 /// A task in the hand (the drags of <see cref="TaskList"/>, <see cref="TaskBoard"/> and <see cref="TaskCalendar"/>): a card of it follows the pointer above
-/// everything (the window's overlay layer, slightly tilted, with a shadow) and says where it would go („→ Heute“, „→ Arbeit“); the place it left stays
+/// everything (the window's overlay layer, with a shadow) and says where it would go („→ Heute“, „→ Arbeit“); the place it left stays
 /// faded; a line shows where it would land in a list or column. Over the menu the task can go onto Eingang, Heute or a project (<see cref="TaskSidebar"/>
 /// marks the item): the drag does that move itself (<see cref="DropOnMenuAsync"/>). Esc puts the task back. Colours only from MatDesktop.
 /// </summary>
@@ -83,7 +83,6 @@ internal sealed class TaskDrag
             CornerRadius = new CornerRadius(MatTokens.Size.Radius),
             IsHitTestVisible = false,
             Opacity = 0.96,
-            RenderTransform = new RotateTransform(-2),
         };
         _ghost.Use(Border.BackgroundProperty, "Mat.Surface");
         _ghost.Use(Border.BorderBrushProperty, "Mat.Accent");
