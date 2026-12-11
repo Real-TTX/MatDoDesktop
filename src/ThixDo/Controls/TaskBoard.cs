@@ -17,7 +17,8 @@ namespace ThixDo.Controls;
 /// <summary>
 /// The board of a project (its view „Kanban“, like Todoist's and MatDo's): a column for the tasks without a section („Ohne Abschnitt“), then one per section,
 /// side by side. A card is a task of its own (check, title, date, priority, labels; its sub-tasks counted). A card is dragged into another column (= another
-/// section, <see cref="TaskService.MoveToSectionAsync"/>) or to another place in its column (= the order); with the keyboard Alt+←/→ moves it to the next
+/// section, <see cref="TaskService.MoveToSectionAsync"/>), to another place in its column (= the order) or onto Eingang, Heute or a project of the menu
+/// (<see cref="TaskDrag"/>: the card follows the pointer, a line shows its place); with the keyboard Alt+←/→ moves it to the next
 /// column and Alt+↑/↓ within its column. „Aufgabe hinzufügen“ under a column opens the quick add with the project and that section; „Spalte hinzufügen“ makes a
 /// section. Colours only from MatDesktop (the labels' own colours as data).
 /// </summary>
@@ -29,7 +30,7 @@ internal sealed class TaskBoard : UserControl
     private readonly List<Column> _shown = [];
     private Card? _dragging;
     private Point _dragStart;
-    private bool _isDragging;
+    private TaskDrag? _drag;
     private Column? _over;
 
     public TaskBoard()
@@ -321,59 +322,97 @@ internal sealed class TaskBoard : UserControl
 
         _dragging = card;
         _dragStart = e.GetPosition(_columns);
-        _isDragging = false;
     }
 
     private void MoveDrag(PointerEventArgs e)
     {
-        if (_dragging is null)
+        if (_dragging is not { } card)
         {
             return;
         }
 
         var position = e.GetPosition(_columns);
-        if (!_isDragging && (Math.Abs(position.Y - _dragStart.Y) > 6 || Math.Abs(position.X - _dragStart.X) > 6))
+        if (_drag is null && (Math.Abs(position.Y - _dragStart.Y) > TaskDrag.Threshold || Math.Abs(position.X - _dragStart.X) > TaskDrag.Threshold))
         {
-            _isDragging = true;
-            _dragging.Border.Opacity = 0.45;
-            e.Pointer.Capture(_dragging.Border);
+            _drag = TaskDrag.Begin(card.Border, card.Row.Task, e, card.Row.Children);
+            _drag.Cancelled += (_, _) => Highlight(null);
         }
 
-        if (_isDragging)
+        if (_drag is not { IsCancelled: false } drag)
         {
-            Highlight(ColumnAt(position));
+            return;
         }
+
+        if (drag.Move(e))
+        {
+            Highlight(null);
+            return;
+        }
+
+        var target = ColumnAt(position);
+        Highlight(target);
+        if (target is null)
+        {
+            drag.SetHint(null);
+            drag.HideLine();
+            return;
+        }
+
+        var place = PlaceIn(target, card, position);
+        var from = _shown.First(c => c.Items.Contains(card));
+        drag.SetHint(target == from ? null : target.Section?.Name ?? NoSection);
+        if (target == from && place == from.Items.IndexOf(card))
+        {
+            drag.HideLine();
+            return;
+        }
+
+        var others = target.Items.Where(other => other != card).ToList();
+        var left = target.Cards.TranslatePoint(default, _columns) ?? default;
+        var y = others.Count == 0 ? left.Y + 4
+            : place < others.Count ? (others[place].Border.TranslatePoint(default, _columns)?.Y ?? 0) - target.Cards.Spacing / 2
+            : (others[^1].Border.TranslatePoint(new Point(0, others[^1].Border.Bounds.Height), _columns)?.Y ?? 0) + target.Cards.Spacing / 2;
+        drag.ShowLine(_columns, new Point(left.X, y), target.Cards.Bounds.Width);
     }
 
     private async Task EndDragAsync(PointerReleasedEventArgs e)
     {
         var card = _dragging;
+        var drag = _drag;
         _dragging = null;
-        if (card is null || !_isDragging)
+        _drag = null;
+        if (card is null || drag is null)
         {
             return;
         }
 
-        _isDragging = false;
-        card.Border.Opacity = 1;
-        e.Pointer.Capture(null);
+        drag.End(e);
         Highlight(null);
+        if (drag.IsCancelled || await drag.DropOnMenuAsync(RunAsync, Message))
+        {
+            return;
+        }
+
         var position = e.GetPosition(_columns);
         if (ColumnAt(position) is not { } target)
         {
             return;
         }
 
-        var place = target.Items.Where(other => other != card)
-            .Count(other => other.Border.TranslatePoint(new Point(0, other.Border.Bounds.Height / 2), _columns) is { } middle && middle.Y < position.Y);
+        var place = PlaceIn(target, card, position);
         var from = _shown.First(c => c.Items.Contains(card));
-        if (target == from && from.Items.Where(other => other != card).ToList().IndexOf(from.Items.ElementAtOrDefault(from.Items.IndexOf(card) + 1)!) == place)
+        if (target == from && place == from.Items.IndexOf(card))
         {
             return;
         }
 
         await MoveCardAsync(card.Row.Task.Id, target, place);
     }
+
+    /// <summary>The place a card would take in a column at <paramref name="position"/>: the number of the other cards whose middle is above it.</summary>
+    private int PlaceIn(Column target, Card card, Point position)
+        => target.Items.Where(other => other != card)
+            .Count(other => other.Border.TranslatePoint(new Point(0, other.Border.Bounds.Height / 2), _columns) is { } middle && middle.Y < position.Y);
 
     private Column? ColumnAt(Point position)
         => _shown.FirstOrDefault(column => column.Frame.TranslatePoint(default, _columns) is { } origin

@@ -147,6 +147,7 @@ public sealed class TaskViewPage : UserControl
         _quickAdd.IsEnabled = writable;
         _list.ShowProject = View is TaskView.Today or TaskView.Upcoming or TaskView.Label;
         _list.CanReorder = View is TaskView.Inbox or TaskView.Project && writable;
+        _list.CanDrag = writable && hasList;
         switch (View)
         {
             case TaskView.Today:
@@ -160,7 +161,7 @@ public sealed class TaskViewPage : UserControl
                 if (overdue.Count > 0)
                 {
                     groups.Add(new TaskGroup("Überfällig", null, overdue));
-                    groups.Add(new TaskGroup($"Heute · {Dates.Short(today)}", null, [.. rows.Where(row => row.Task.DueDate == today)]));
+                    groups.Add(new TaskGroup($"Heute · {Dates.Short(today)}", null, [.. rows.Where(row => row.Task.DueDate == today)], today));
                 }
                 else
                 {

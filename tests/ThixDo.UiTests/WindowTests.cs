@@ -287,6 +287,105 @@ public sealed class WindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task A_task_in_the_hand_follows_the_pointer_and_goes_onto_a_column_a_section_a_day_a_project_or_Heute()
+    {
+        await _data.OpenEmptyAsync();
+        var today = AppClock.Today;
+        var arbeit = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Arbeit" }, null);
+        var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus" }, null);
+        haus = await ProjectService.AddSectionAsync(haus, "Planung");
+        var planung = haus.Sections[0].Id;
+        var zaun = await TaskService.SaveAsync(TaskService.New() with { Content = "Zaun", ProjectId = haus.Id }, null);
+        var hecke = await TaskService.SaveAsync(TaskService.New() with { Content = "Hecke", ProjectId = haus.Id }, null);
+        await TaskService.SaveAsync(TaskService.New() with { Content = "Schnur", ParentId = hecke.Id }, null);
+        var window = await TestData.WindowAsync();
+        window.ShowProject(haus.Id);
+        await TestData.SettleAsync();
+        var page = window.TasksPage;
+        await page.SetViewAsync(ProjectViews.Board);
+        await TestData.SettleAsync();
+        var board = page.Board;
+
+        // in the hand: a card follows the pointer in the overlay, says where it goes, the line shows the place; Esc puts it back
+        var start = board.CardOf(zaun.Id)!.TranslatePoint(new Point(40, 12), window)!.Value;
+        var column = board.AddButtonOf("Planung")!.TranslatePoint(new Point(20, -20), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Point(start.X + 20, start.Y + 10));
+        var drag = TaskDrag.Current;
+        Assert.NotNull(drag);
+        Assert.IsType<Avalonia.Controls.Primitives.OverlayLayer>(drag.Ghost.GetVisualParent());
+        Assert.True(drag.Ghost.IsEffectivelyVisible);
+        Assert.True(board.CardOf(zaun.Id)!.Opacity < 1);
+        window.MouseMove(column);
+        Assert.Equal("Planung", drag.Hint);
+        Assert.True(drag.IsLineShown);
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Assert.True(drag.IsCancelled);
+        Assert.Null(drag.Ghost.GetVisualParent());
+        window.MouseUp(column, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Null(TaskService.Find(zaun.Id)!.SectionId);
+        Assert.Null(TaskDrag.Current);
+        Assert.Equal(1, board.CardOf(zaun.Id)!.Opacity);
+
+        // a card onto a project of the menu: into it, its sub-tasks along; the mark of the menu goes again
+        start = board.CardOf(hecke.Id)!.TranslatePoint(new Point(40, 12), window)!.Value;
+        var project = window.Menu.ItemOf(TaskSidebar.ProjectKey(arbeit.Id))!.TranslatePoint(new Point(30, 10), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Point(start.X - 20, start.Y + 10));
+        window.MouseMove(project);
+        Assert.Equal(TaskSidebar.ProjectKey(arbeit.Id), window.Menu.DropShown);
+        Assert.Equal("Arbeit", TaskDrag.Current!.Hint);
+        window.MouseUp(project, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal(arbeit.Id, TaskService.Find(hecke.Id)!.ProjectId);
+        Assert.Equal(arbeit.Id, TaskService.All().Single(task => task.Content == "Schnur").ProjectId);
+        Assert.Null(window.Menu.DropShown);
+
+        // the list: a row dragged under the heading of a section goes into it
+        await page.SetViewAsync(ProjectViews.List);
+        await TestData.SettleAsync();
+        var list = page.List;
+        var heading = list.GetVisualDescendants().OfType<Border>().First(border => border.Tag is "heading" && Avalonia.Automation.AutomationProperties.GetName(border) == "Planung");
+        start = list.RowOf(zaun.Id)!.TranslatePoint(new Point(80, 10), window)!.Value;
+        var under = heading.TranslatePoint(new Point(80, heading.Bounds.Height + 6), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Point(start.X, start.Y + 10));
+        window.MouseMove(under);
+        Assert.Equal("Planung", TaskDrag.Current!.Hint);
+        window.MouseUp(under, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal(planung, TaskService.Find(zaun.Id)!.SectionId);
+
+        // a row onto Heute of the menu: today
+        start = page.List.RowOf(zaun.Id)!.TranslatePoint(new Point(80, 10), window)!.Value;
+        var todayItem = window.Menu.ItemOf(TaskSidebar.TodayKey)!.TranslatePoint(new Point(30, 10), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Point(start.X - 10, start.Y + 10));
+        window.MouseMove(todayItem);
+        Assert.Equal("Heute", TaskDrag.Current!.Hint);
+        window.MouseUp(todayItem, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal(today, TaskService.Find(zaun.Id)!.DueDate);
+
+        // Demnächst: a row dragged under the heading of another day gets that day
+        window.ShowUpcoming();
+        await TestData.SettleAsync();
+        list = window.TasksPage.List;
+        var tomorrow = list.GetVisualDescendants().OfType<Border>().Where(border => border.Tag is "heading").ElementAt(1);
+        start = list.RowOf(zaun.Id)!.TranslatePoint(new Point(80, 10), window)!.Value;
+        under = tomorrow.TranslatePoint(new Point(80, tomorrow.Bounds.Height + 4), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Point(start.X, start.Y + 10));
+        window.MouseMove(under);
+        Assert.Equal("Morgen", TaskDrag.Current!.Hint);
+        window.MouseUp(under, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal(today.AddDays(1), TaskService.Find(zaun.Id)!.DueDate);
+        Close(window);
+    }
+
+    [AvaloniaFact]
     public async Task Projects_and_labels_are_made_in_their_forms_and_show_in_the_menu()
     {
         await _data.OpenEmptyAsync();

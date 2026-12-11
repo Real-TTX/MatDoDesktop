@@ -10,6 +10,7 @@ using MatDesktop;
 using ThixDo.Core.Business;
 using ThixDo.Core.Infrastructure;
 using ThixDo.Core.Models;
+using ThixDo.Core.Parsing;
 using ThixDo.Dialogs;
 
 namespace ThixDo.Controls;
@@ -19,7 +20,8 @@ internal sealed record SectionActions(Func<ProjectSection, Task> Rename, Func<Pr
 
 /// <summary>
 /// The tasks of a view in groups (a project's sections, the days of Demnächst): each row has the check circle in the colour of its priority, the title,
-/// the chips; sub-tasks lie indented under their task and fold; a row is dragged to another place of its group (or moved with Alt+↑/↓); the context menu
+/// the chips; sub-tasks lie indented under their task and fold; a row is dragged (<see cref="TaskDrag"/>) to another place of its group (or moved with
+/// Alt+↑/↓), under another section or day, or onto Eingang, Heute or a project of the menu; the context menu
 /// (right click, the menu key, Shift+F10) sets the date (Heute, Morgen, Nächste Woche, Kein Datum), the priority, moves it into another project or deletes it;
 /// a double click or Enter opens the task page. Built again on every refresh; one control per page.
 /// </summary>
@@ -30,9 +32,11 @@ internal sealed class TaskList : UserControl
     private readonly HashSet<string> _folded = new(StringComparer.Ordinal);
     private readonly List<RowView> _views = [];
     private IReadOnlyList<TaskGroup> _groups = [];
+    private readonly Dictionary<TaskGroup, Border> _headings = new(ReferenceEqualityComparer.Instance);
     private RowView? _dragging;
     private Point _dragStart;
-    private bool _isDragging;
+    private TaskDrag? _drag;
+    private Border? _overHeading;
 
     public TaskList()
     {
@@ -47,8 +51,11 @@ internal sealed class TaskList : UserControl
     /// <summary>Show the project of each task (views that mix projects).</summary>
     public bool ShowProject { get; set; }
 
-    /// <summary>Rows may be dragged into another order (a project or the inbox).</summary>
+    /// <summary>Rows may be dragged into another order and into another section (a project or the inbox).</summary>
     public bool CanReorder { get; set; }
+
+    /// <summary>Rows may be taken into the hand at all (the list can be written): onto a day of Demnächst, onto Eingang, Heute or a project of the menu.</summary>
+    public bool CanDrag { get; set; }
 
     /// <summary>The heading of a section offers its menu.</summary>
     public SectionActions? Sections { get; set; }
@@ -77,13 +84,17 @@ internal sealed class TaskList : UserControl
         _groups = groups;
         _rows.Children.Clear();
         _views.Clear();
+        _headings.Clear();
+        _overHeading = null;
         var today = AppClock.Today;
         var any = false;
         foreach (var group in groups)
         {
             if (group.Title.Length > 0)
             {
-                _rows.Children.Add(Heading(group));
+                var heading = Heading(group);
+                _headings[group] = heading;
+                _rows.Children.Add(heading);
             }
 
             foreach (var row in group.Rows)
@@ -161,7 +172,7 @@ internal sealed class TaskList : UserControl
             BorderThickness = new Thickness(0, 0, 0, 1),
             Background = Brushes.Transparent,
             Focusable = true,
-            Cursor = CanReorder ? new Cursor(StandardCursorType.Hand) : Cursor.Default,
+            Cursor = CanDrag ? new Cursor(StandardCursorType.Hand) : Cursor.Default,
         };
         border.Use(Border.BorderBrushProperty, "Mat.Border");
         AutomationProperties.SetName(border, task.Content);
@@ -176,7 +187,7 @@ internal sealed class TaskList : UserControl
         border.PointerPressed += (_, e) => border.Focus();
         border.ContextFlyout = Menu(task);
         var view = new RowView(row, group, border, check, fold);
-        if (CanReorder)
+        if (CanDrag)
         {
             border.PointerPressed += (_, e) => StartDrag(view, e);
             border.PointerMoved += (_, e) => MoveDrag(e);
@@ -186,7 +197,7 @@ internal sealed class TaskList : UserControl
         return view;
     }
 
-    private Control Heading(TaskGroup group)
+    private Border Heading(TaskGroup group)
     {
         var text = new TextBlock { Text = group.Title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var count = new TextBlock { Text = group.Rows.Count > 0 ? group.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "", Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
@@ -426,56 +437,155 @@ internal sealed class TaskList : UserControl
 
         _dragging = view;
         _dragStart = e.GetPosition(_rows);
-        _isDragging = false;
     }
 
     private void MoveDrag(PointerEventArgs e)
     {
-        if (_dragging is null)
+        if (_dragging is not { } view)
         {
             return;
         }
 
         var position = e.GetPosition(_rows);
-        if (!_isDragging && Math.Abs(position.Y - _dragStart.Y) > 6)
+        if (_drag is null && (Math.Abs(position.Y - _dragStart.Y) > TaskDrag.Threshold || Math.Abs(position.X - _dragStart.X) > TaskDrag.Threshold))
         {
-            _isDragging = true;
-            _dragging.Border.Opacity = 0.5;
-            e.Pointer.Capture(_dragging.Border);
+            _drag = TaskDrag.Begin(view.Border, view.Row.Task, e, view.Row.Children);
+            _drag.Cancelled += (_, _) => MarkHeading(null);
         }
+
+        if (_drag is not { IsCancelled: false } drag)
+        {
+            return;
+        }
+
+        if (drag.Move(e))
+        {
+            MarkHeading(null);
+            return;
+        }
+
+        var place = PlaceAt(view, position.Y);
+        MarkHeading(place is { SameGroup: false } ? _headings.GetValueOrDefault(place.Group) : null);
+        drag.SetHint(place?.Hint);
+        if (place is null || !CanReorder || place.IsUnchanged)
+        {
+            drag.HideLine();
+            return;
+        }
+
+        var others = place.Siblings.Where(other => other != view).ToList();
+        var y = place.Place < others.Count ? others[place.Place].Border.Bounds.Y
+            : others.Count > 0 ? others[^1].Border.Bounds.Bottom
+            : _headings.GetValueOrDefault(place.Group)?.Bounds.Bottom ?? 0;
+        var x = (others.FirstOrDefault()?.Row.Depth ?? (place.SameGroup ? view.Row.Depth : 0)) * 28 + 4;
+        drag.ShowLine(_rows, new Point(x, y), _rows.Bounds.Width - x);
     }
 
     private async Task EndDragAsync(PointerReleasedEventArgs e)
     {
         var view = _dragging;
+        var drag = _drag;
         _dragging = null;
-        if (view is null || !_isDragging)
+        _drag = null;
+        if (view is null || drag is null)
         {
             return;
         }
 
-        _isDragging = false;
-        view.Border.Opacity = 1;
-        e.Pointer.Capture(null);
-        var y = e.GetPosition(_rows).Y;
-        var siblings = _views.Where(other => other.Group == view.Group && other.Row.Task.ParentId == view.Row.Task.ParentId && other.Border.IsVisible).ToList();
-        var target = siblings.FindIndex(other => other.Border.Bounds.Y + other.Border.Bounds.Height / 2 > y);
-        target = target < 0 ? siblings.Count - 1 : target;
-        var from = siblings.IndexOf(view);
-        if (target > from)
-        {
-            target--;
-        }
-
-        if (target == from || from < 0)
+        drag.End(e);
+        MarkHeading(null);
+        if (drag.IsCancelled || await drag.DropOnMenuAsync(RunAsync, Message))
         {
             return;
         }
 
-        var ids = siblings.Select(other => other.Row.Task.Id).ToList();
-        ids.RemoveAt(from);
-        ids.Insert(Math.Clamp(target, 0, ids.Count), view.Row.Task.Id);
-        await RunAsync(() => TaskService.ReorderAsync(ids));
+        if (PlaceAt(view, e.GetPosition(_rows).Y) is not { IsUnchanged: false } place)
+        {
+            return;
+        }
+
+        var task = view.Row.Task;
+        var ids = place.Siblings.Where(other => other != view).Select(other => other.Row.Task.Id).ToList();
+        ids.Insert(Math.Clamp(place.Place, 0, ids.Count), task.Id);
+        if (place.SameGroup)
+        {
+            await RunAsync(() => TaskService.ReorderAsync(ids));
+        }
+        else if (place.Group.Day is { } day)
+        {
+            if (await RunAsync(() => TaskService.ScheduleOnAsync(task, day)))
+            {
+                Message?.Show($"„{task.Content}“ ist jetzt am {Dates.Short(day)}.", InfoSeverity.Success);
+            }
+        }
+        else if (await RunAsync(() => TaskService.MoveToSectionAsync(task, place.Group.Section?.Id, ids)))
+        {
+            Message?.Show($"„{task.Content}“ ist jetzt in „{place.Hint}“.", InfoSeverity.Success);
+        }
+
+        Ui.Post(() => RowOf(task.Id)?.Focus());
+    }
+
+    /// <summary>Where a dragged row would go: the group (the last whose heading – from its middle – or first row lies above <paramref name="y"/>, so an empty
+    /// day of Demnächst takes what lies under its heading), the rows it would
+    /// lie among (in its own group those with its parent, in another the tasks of their own) and its place among them.</summary>
+    private sealed record DropPlace(TaskGroup Group, IReadOnlyList<RowView> Siblings, int Place, bool SameGroup, bool IsUnchanged, string? Hint);
+
+    private DropPlace? PlaceAt(RowView view, double y)
+    {
+        TaskGroup? group = null;
+        foreach (var candidate in _groups)
+        {
+            Control? start = _headings.GetValueOrDefault(candidate) ?? (Control?)_views.FirstOrDefault(other => ReferenceEquals(other.Group, candidate) && other.Border.IsVisible)?.Border;
+            if (start is null)
+            {
+                // the first group without a heading and without rows (a project's tasks without a section): what lies above the first heading
+                group ??= ReferenceEquals(candidate, _groups[0]) ? candidate : null;
+                continue;
+            }
+
+            if (group is not null && start.Bounds.Y + (start.Tag is "heading" ? start.Bounds.Height / 2 : 0) > y)
+            {
+                break;
+            }
+
+            group = candidate;
+        }
+
+        if (group is null)
+        {
+            return null;
+        }
+
+        var same = ReferenceEquals(group, view.Group);
+        var siblings = _views.Where(other => ReferenceEquals(other.Group, group) && other.Border.IsVisible
+                                             && (same ? other.Row.Task.ParentId == view.Row.Task.ParentId : other.Row.Depth == 0)).ToList();
+        var place = siblings.Where(other => other != view).Count(other => other.Border.Bounds.Y + other.Border.Bounds.Height / 2 < y);
+        if (same)
+        {
+            // in its own group only a project (or the inbox) has an order of its own; Heute and Demnächst sort by time and priority
+            return new DropPlace(group, siblings, place, true, !CanReorder || place == siblings.IndexOf(view), null);
+        }
+
+        // into another group: a day of Demnächst (or Heute) = that date; a section of a project = that section; nothing else
+        string? hint = group.Day is { } day ? TaskDrops.Day(day) : CanReorder ? group.Section?.Name ?? TaskBoard.NoSection : null;
+        return new DropPlace(group, siblings, place, false, hint is null, hint);
+    }
+
+    private void MarkHeading(Border? heading)
+    {
+        if (_overHeading == heading)
+        {
+            return;
+        }
+
+        if (_overHeading is not null)
+        {
+            _overHeading.Background = null;
+        }
+
+        _overHeading = heading;
+        _overHeading?.Use(Border.BackgroundProperty, "Mat.AccentSoft");
     }
 
     /// <summary>A command of a menu item that runs an action.</summary>

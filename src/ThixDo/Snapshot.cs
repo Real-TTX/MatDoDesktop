@@ -44,7 +44,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-today", "main-inbox", "main-upcoming", "main-project", "main-board", "main-calendar", "main-calendar-week", "main-task", "main-task-comments", "main-task-history", "main-quick-add", "main-filters",
+        "main-today", "main-inbox", "main-upcoming", "main-project", "main-board", "main-board-drag", "main-board-drag-menu", "main-calendar", "main-calendar-week", "main-task", "main-task-comments", "main-task-history", "main-quick-add", "main-filters",
         "main-label", "main-completed", "main-projects", "main-project-form", "main-labels", "main-label-form",
         "main-libraries", "main-library-form", "main-library-connection", "main-library-matdo", "quick-add-window",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
@@ -234,6 +234,26 @@ internal static class Snapshot
         Wait(ProjectService.SetViewAsync(ProjectService.Find(haus.Id)!, ProjectViews.Board));
         window.ShowProject(haus.Id);
         Shot("main-board");
+
+        // a card in the hand: over another column (the line shows its place), then over a project of the menu
+        var board = window.TasksPage.Board;
+        var column = TaskService.BoardOf(haus.Id).First(group => group.Rows.Count > 0);
+        var first = column.Section?.Name ?? Controls.TaskBoard.NoSection;
+        var card = board.CardOf(column.Rows[0].Task.Id)!;
+        var grab = card.TranslatePoint(new Point(60, 14), window)!.Value;
+        var other = board.ColumnNames.Last(name => name != first);
+        var into = board.AddButtonOf(other)!.TranslatePoint(new Point(40, -24), window)!.Value;
+        window.MouseDown(grab, Avalonia.Input.MouseButton.Left);
+        window.MouseMove(new Point(grab.X + 20, grab.Y + 12));
+        window.MouseMove(into);
+        Shot("main-board-drag");
+        var arbeitItem = window.Menu.ItemOf(Controls.TaskSidebar.ProjectKey(ProjectService.List().First(project => project.Name == "Arbeit").Id))!;
+        window.MouseMove(arbeitItem.TranslatePoint(new Point(60, 12), window)!.Value);
+        Shot("main-board-drag-menu");
+        window.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null);
+        window.MouseUp(into, Avalonia.Input.MouseButton.Left);
+        window.MouseMove(new Point(-40, -40));
+        Settle(window);
         Wait(ProjectService.SetViewAsync(ProjectService.Find(haus.Id)!, ProjectViews.Calendar));
         SettingsService.Remember(s => s with { CalendarWeek = false });
         window.ShowProject(haus.Id);

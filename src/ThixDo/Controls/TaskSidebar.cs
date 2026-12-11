@@ -33,6 +33,9 @@ internal sealed class TaskSidebar : Border
 
     private readonly Dictionary<string, MatNavItem> _items = [];
     private readonly Dictionary<string, TextBlock> _counts = [];
+    private readonly Dictionary<string, Border> _dropMarks = [];
+    private readonly ScrollViewer _scroll;
+    private string? _drop;
     private readonly StackPanel _main = new() { Spacing = 2 };
     private readonly StackPanel _projects = new() { Spacing = 1 };
     private readonly StackPanel _bottom = new() { Spacing = 2 };
@@ -70,7 +73,7 @@ internal sealed class TaskSidebar : Border
         _bottom.Children.Add(Item(SettingsKey, "settings", "Einstellungen", $"{command}+,"));
 
         var scrolled = new StackPanel { Children = { _main, Line(), _projectsHeader, _projects } };
-        var scroll = new ScrollViewer { Content = scrolled, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Margin = new Thickness(0, 0, -8, 0), Padding = new Thickness(0, 0, 8, 0) };
+        var scroll = _scroll = new ScrollViewer { Content = scrolled, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Margin = new Thickness(0, 0, -8, 0), Padding = new Thickness(0, 0, 8, 0) };
 
         _version.Themed("MatButton.Link");
         _version.Content = _versionText;
@@ -220,6 +223,44 @@ internal sealed class TaskSidebar : Border
         base.OnDetachedFromVisualTree(e);
     }
 
+    /// <summary>The item a dragged task could go onto at <paramref name="point"/> (in this control): Eingang, Heute or a project – or null.</summary>
+    public string? DropKeyAt(Point point)
+    {
+        if (!IsEffectivelyVisible || _scroll.TranslatePoint(default, this) is not { } scrollOrigin || !new Rect(scrollOrigin, _scroll.Bounds.Size).Contains(point))
+        {
+            return null;
+        }
+
+        foreach (var key in _dropMarks.Keys)
+        {
+            if (_items.GetValueOrDefault(key) is { IsEffectivelyVisible: true } item && item.TranslatePoint(default, this) is { } origin
+                && new Rect(origin, item.Bounds.Size).Contains(point))
+            {
+                return key;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Marks the item a dragged task is over (null: none).</summary>
+    public void ShowDrop(string? key)
+    {
+        if (_drop == key)
+        {
+            return;
+        }
+
+        _drop = key;
+        foreach (var (itemKey, mark) in _dropMarks)
+        {
+            mark.IsVisible = itemKey == key;
+        }
+    }
+
+    /// <summary>The item marked as the target of a drag now (for the tests).</summary>
+    public string? DropShown => _drop;
+
     private void OnTopLevelSizeChanged(object? sender, SizeChangedEventArgs e) => ApplyWindowWidth(e.NewSize.Width);
 
     private void BuildProjects()
@@ -228,6 +269,7 @@ internal sealed class TaskSidebar : Border
         {
             _items.Remove(key);
             _counts.Remove(key);
+            _dropMarks.Remove(key);
         }
 
         _projects.Children.Clear();
@@ -269,7 +311,13 @@ internal sealed class TaskSidebar : Border
             IsVisible = false,
         }.Themed("MatText.Muted");
         _counts[key] = count;
-        return new Panel { Children = { item, count } };
+
+        // the mark of a drop target (TaskDrag): an outline in the accent behind the item, apart from the tint of the current page
+        var mark = new Border { IsHitTestVisible = false, IsVisible = false, CornerRadius = new CornerRadius(MatTokens.Size.Radius), BorderThickness = new Thickness(1.5) };
+        mark.Use(BackgroundProperty, "Mat.AccentSoft");
+        mark.Use(BorderBrushProperty, "Mat.Accent");
+        _dropMarks[key] = mark;
+        return new Panel { Children = { mark, item, count } };
     }
 
     private void SetCount(string key, int count)

@@ -32,7 +32,7 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     `FakeCloud` (`CloudSyncTests`: list definitions without secrets, the cloud list mirrored both ways, tombstones, a lost push merged per field and
     pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
-  - `tests/ThixDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), the quick add with marks and page defaults, a task edited, commented
+  - `tests/ThixDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
     and checked off, sub-tasks fold, reorder, projects and labels made in their forms, filter and Erledigt, the quick add window, reminders, a
     read-only list, every page light/dark, About, no colour of its own; every test ends with no exception a handler threw on the dispatcher),
     `TitleBarTests`, `LibrarySignInTests` (the MatDo form signs in in the browser against `FakeMatDo` – linked from ThixDo.Tests –, „In MatDo
@@ -86,7 +86,7 @@ src/ThixDo            the app (Avalonia): App (start, single instance, setup, tr
                       (TaskViewPage = Eingang/Heute/Demnächst/Projekt/Label with quick add and sections; a project in its view – list, TaskBoard or TaskCalendar, TaskForm (Aufgabe, Unteraufgaben, Kommentare,
                       Verlauf), FiltersPage + CompletedPage, ProjectsPage + ProjectForm, LabelsPage + LabelForm, LibrariesPage + LibraryForm (MatDo:
                       „Im Browser anmelden“, „In MatDo öffnen“), SettingsPage (Allgemein, Aufgaben (reminders, shortcut, keywords), ThixCloud, Updates,
-                      Erweitert), AboutPage), Controls/ (TaskSidebar, TaskList (rows, fold, drag, context menu), TaskBoard (Kanban: columns = sections, cards dragged or Alt+arrows),
+                      Erweitert), AboutPage), Controls/ (TaskSidebar, TaskList (rows, fold, drag, context menu), TaskBoard (Kanban: columns = sections, cards dragged or Alt+arrows), TaskDrag (a task in the hand: the card that follows the pointer, the line of its place, drops onto the menu – TaskDrops),
                       TaskCalendar (month/week, drag or Alt+arrows onto a day, the strip without a date), TaskMenu (+ QuickAddFlyouts: the quick add of
                       a column or a day), TaskCells (check circle, chips),
                       QuickAddBox (marks over the text, chips), DuePanel (date, time, repeat presets and own rule), ColorChoice, PageFrame, PageActions,
@@ -142,3 +142,9 @@ docs/                 CONCEPT.md, FORMAT.md, MATDO-API.md, images/ (snapshots)
   `ScheduleOnAsync` (keeps time and rule = this date only; `SetDueAsync` of the menus still snaps a repeating task to its rule's next day). Month
   or week: `AppSettings.CalendarWeek` of this computer. A drag goes only to what is on the screen (no scrolling while dragging): the menu's „Kein
   Datum“ and Alt+arrows reach the rest.
+- **Dragging** (11.12.2026): every drag goes through `TaskDrag` – a card of the task (tilted, with a shadow of `Mat.Overlay`) follows the pointer in the
+  window's overlay layer and names the target (→ Planung, → Morgen, → Arbeit), the source stays faded, a line shows the place where an order counts,
+  Esc puts it back. Over the menu a task goes onto Eingang or a project (`MoveToProjectAsync`, sub-tasks along) or Heute (`ScheduleOnAsync`);
+  its own project and a task already due today are no targets (`TaskDrops.Describe`). The list drags in every view that can be written: within
+  its group = the order (projects, inbox), under another section's heading = that section (`MoveToSectionAsync`), under a day of Demnächst (or
+  Heute) = that day; a group begins at the middle of its heading, so an empty day takes what lies under its heading.

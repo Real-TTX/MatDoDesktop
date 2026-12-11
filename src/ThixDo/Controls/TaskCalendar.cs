@@ -37,7 +37,7 @@ internal sealed class TaskCalendar : UserControl
     private TaskProject? _project;
     private Chip? _dragging;
     private Point _dragStart;
-    private bool _isDragging;
+    private TaskDrag? _drag;
     private Border? _over;
 
     public TaskCalendar()
@@ -362,43 +362,57 @@ internal sealed class TaskCalendar : UserControl
 
         _dragging = chip;
         _dragStart = e.GetPosition(this);
-        _isDragging = false;
     }
 
     private void MoveDrag(PointerEventArgs e)
     {
-        if (_dragging is null)
+        if (_dragging is not { } chip)
         {
             return;
         }
 
         var position = e.GetPosition(this);
-        if (!_isDragging && (Math.Abs(position.Y - _dragStart.Y) > 6 || Math.Abs(position.X - _dragStart.X) > 6))
+        if (_drag is null && (Math.Abs(position.Y - _dragStart.Y) > TaskDrag.Threshold || Math.Abs(position.X - _dragStart.X) > TaskDrag.Threshold))
         {
-            _isDragging = true;
-            _dragging.Border.Opacity = 0.45;
-            e.Pointer.Capture(_dragging.Border);
+            _drag = TaskDrag.Begin(chip.Border, chip.Task, e);
+            _drag.Cancelled += (_, _) => Highlight(null);
         }
 
-        if (_isDragging)
+        if (_drag is not { IsCancelled: false } drag)
         {
-            Highlight(TargetAt(position));
+            return;
         }
+
+        if (drag.Move(e))
+        {
+            Highlight(null);
+            return;
+        }
+
+        var target = TargetAt(position);
+        Highlight(target);
+        var day = target is null || target == _strip ? (DateOnly?)null : (DateOnly)target.Tag!;
+        drag.SetHint(target is null || day == chip.Date ? null : day is { } d ? TaskDrops.Day(d) : "Kein Datum");
     }
 
     private async Task EndDragAsync(PointerReleasedEventArgs e)
     {
         var chip = _dragging;
+        var drag = _drag;
         _dragging = null;
-        if (chip is null || !_isDragging)
+        _drag = null;
+        if (chip is null || drag is null)
         {
             return;
         }
 
-        _isDragging = false;
-        chip.Border.Opacity = 1;
-        e.Pointer.Capture(null);
+        drag.End(e);
         Highlight(null);
+        if (drag.IsCancelled || await drag.DropOnMenuAsync(RunAsync, Message))
+        {
+            return;
+        }
+
         var target = TargetAt(e.GetPosition(this));
         if (target is null)
         {
