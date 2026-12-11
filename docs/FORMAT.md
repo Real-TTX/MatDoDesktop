@@ -1,4 +1,4 @@
-# The ThixDo format
+# The MatDo format
 
 One JSON shape of every record serves all four kinds of lists: the files of a folder list, the items of a ThixCloud list and the bodies of MatDo's
 app API ([MATDO-API.md](MATDO-API.md)). UTF-8, camelCase, dates `yyyy-MM-dd`, times `HH:mm`, moments ISO 8601 with offset
@@ -120,5 +120,5 @@ never in the list): a folder without `.thixdo/library.json` sends nothing (above
 
 ## Versions
 
-`.thixdo/library.json` has `formatVersion` (1); a ThixDo that finds a higher one opens the list read only. A cloud item or API record with a
+`.thixdo/library.json` has `formatVersion` (1); a MatDo that finds a higher one opens the list read only. A cloud item or API record with a
 `formatVersion` above the client's is shown but not written.

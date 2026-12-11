@@ -2,7 +2,7 @@
 
 Guidance for working in this repository. Keep it in sync with the code: update it whenever architecture, interfaces or conventions change.
 
-## What ThixDo is
+## What MatDo is
 
 The **task app** of the Thix family for **Windows and macOS** (desktop app with a window and a tray / menu bar icon) – the desktop sister of MatDo
 (`../MatDo`, the self-hosted Todoist-like server): the quick add in one line, Eingang, Heute, Demnächst, projects with sections and sub-tasks, labels,
@@ -14,15 +14,15 @@ computer keeps an index (`index.json`) as a cache. A list lives in a **folder** 
 **ThixCloud** = MatCloud (sibling repository `../MatCloud`, app id `do`, contract 1.26.0). UI language German; code, comments and identifiers English.
 
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign), SQLite (Microsoft.Data.Sqlite, only the
-list of lists). Scaffolded from **ThixBill** (itself from ThixPhoto): setup, updates, autostart, tray, single instance, self test, snapshots, CI are
+list of lists). Scaffolded from **MatBill** (itself from MatPhoto): setup, updates, autostart, tray, single instance, self test, snapshots, CI are
 the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33** (MatDo's red); the mark is MatDo's checklist (`branding/`).
 
 ## Build / run / test
 
-- `dotnet build ThixDo.slnx` – expected: 0 warnings, 0 errors. On Windows the projects target `net10.0-windows10.0.19041.0`, elsewhere `net10.0`
+- `dotnet build MatDo.slnx` – expected: 0 warnings, 0 errors. On Windows the projects target `net10.0-windows10.0.19041.0`, elsewhere `net10.0`
   (`DesktopTargetFramework` in `Directory.Build.props`).
-- `dotnet test ThixDo.slnx`:
-  - `tests/ThixDo.Tests` (no UI): `Parsing/` (MatDo's parser and recurrence tests, ported), the format (`FormatTests`: paths and safe names, unknown
+- `dotnet test MatDo.slnx`:
+  - `tests/MatDo.Tests` (no UI): `Parsing/` (MatDo's parser and recurrence tests, ported), the format (`FormatTests`: paths and safe names, unknown
     fields kept, check-off rules incl. repeating tasks / end date / sub-tasks / deadline shift / 100 completions, merge per field), folder lists
     (`ProjectViewTests`: the field view, the board's moves with sub-tasks and order, the calendar and a task moved onto a day; `LibraryTests`: readable files, moves with name/project/completion, sub-tasks along, trash, two computers (a change shows on the other; different
     fields of one task both kept), the quick add with keywords and page defaults, views, projects/sections/labels, a second inbox adopted, read only
@@ -32,33 +32,33 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     `FakeCloud` (`CloudSyncTests`: list definitions without secrets, the cloud list mirrored both ways, tombstones, a lost push merged per field and
     pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
-  - `tests/ThixDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
+  - `tests/MatDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
     and checked off, sub-tasks fold, reorder, projects and labels made in their forms, filter and Erledigt, the quick add window, reminders, a
     read-only list, every page light/dark, About, no colour of its own; every test ends with no exception a handler threw on the dispatcher),
-    `TitleBarTests`, `LibrarySignInTests` (the MatDo form signs in in the browser against `FakeMatDo` – linked from ThixDo.Tests –, „In MatDo
+    `TitleBarTests`, `LibrarySignInTests` (the MatDo form signs in in the browser against `FakeMatDo` – linked from MatDo.Tests –, „In MatDo
     öffnen“, a signed-out MatDo list says so).
   Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`). `SampleLibrary` (Core) makes the list "Privat" through the
   services and the quick add: tests, self test and snapshots use it.
-- **Snapshots:** `dotnet run --project src/ThixDo -- --snapshot docs/images` draws every window headless (light, dark) from the sample list with the
+- **Snapshots:** `dotnet run --project src/MatDo -- --snapshot docs/images` draws every window headless (light, dark) from the sample list with the
   pinned clock 09.12.2026 08:15, version 1.0.0, computer ANNA-PC. A new page: add it to `Snapshot.cs` (`ThemedPictures`).
-- `ThixDo.exe --self-test <report>` checks the published (trimmed) program (JSON, SQLite, the sample list, the parser, MatDo's JSON, token store,
+- `MatDo.exe --self-test <report>` checks the published (trimmed) program (JSON, SQLite, the sample list, the parser, MatDo's JSON, token store,
   shortcuts, every window); CI runs it after every Windows publish.
-- **The MatCloud contract** (`src/ThixDo.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
-  `node ../MatCloud/tools/contract-copy.js src/ThixDo.Core`. Collections: `libraries`, `projects`, `labels`, `tasks`, `settings`.
-- **MatDesktop** (`src/ThixDo/MatDesktop/`) is a COPY from MatDesign: never edit it here (the sidebar is our own `Controls/TaskSidebar`).
-- **The parser** (`src/ThixDo.Core/Parsing/QuickAddParser.cs`, `Recurrence.cs`, `Dates.cs`) is a COPY of MatDo's `Services/Parsing/QuickAddParser.cs`,
+- **The MatCloud contract** (`src/MatDo.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
+  `node ../MatCloud/tools/contract-copy.js src/MatDo.Core`. Collections: `libraries`, `projects`, `labels`, `tasks`, `settings`.
+- **MatDesktop** (`src/MatDo/MatDesktop/`) is a COPY from MatDesign: never edit it here (the sidebar is our own `Controls/TaskSidebar`).
+- **The parser** (`src/MatDo.Core/Parsing/QuickAddParser.cs`, `Recurrence.cs`, `Dates.cs`) is a COPY of MatDo's `Services/Parsing/QuickAddParser.cs`,
   `Services/Recurrence.cs` and `Services/Dates.cs` (only the namespace changed; `Texts.cs` holds `KeywordKind` and the EN/DE texts it needs).
-  **Change both repositories together**; `tests/ThixDo.Tests/Parsing` are MatDo's tests of it.
+  **Change both repositories together**; `tests/MatDo.Tests/Parsing` are MatDo's tests of it.
 - The global shortcut (`HotkeyService`, `Platform/Windows/WindowsKeyboardHook`, `Platform/Mac/MacHotkey`) is a copy of ThixFred's.
-- Icons: `cd tools && npm install && node logo.js && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixDo/Assets`.
+- Icons: `cd tools && npm install && node logo.js && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/MatDo/Assets`.
   render-icons.js uses Playwright's headless shell, never Edge with a fresh profile.
-- `THIXDO_DATA_DIR=<folder>` runs an own instance with its own data (and its own device id: a second "computer").
-- `scripts/package-macos.sh` builds `ThixDo.app`, the update zip and the dmg.
+- `MATDO_DATA_DIR=<folder>` runs an own instance with its own data (and its own device id: a second "computer").
+- `scripts/package-macos.sh` builds `MatDo.app`, the update zip and the dmg.
 
 ## Map
 
 ```
-src/ThixDo.Core       (no UI) models, business layer (static classes), list format, parser, sources, infrastructure, native code
+src/MatDo.Core       (no UI) models, business layer (static classes), list format, parser, sources, infrastructure, native code
   MatCloud/           COPY of MatCloud's contract (CloudApps.Do, general sync, sign-in, CloudHandoff)
   Parsing/            COPY of MatDo's parser: QuickAddParser (marks per kind), Recurrence (rules d/wd/w/m/y, ;c, ;u=, NextDue), Dates, Texts
   Models/             Tasks (ITaskRecord with Id/Revision/UpdatedAt/UpdatedBy/FormatVersion/Extra, TaskProject with ProjectSection, TaskLabel, TaskItem
@@ -71,7 +71,7 @@ src/ThixDo.Core       (no UI) models, business layer (static classes), list form
                       files move with name/project/completion, a project's task folder follows its name, per-field merge when the file has another
                       revision, inbox id `inbox`, a second inbox adopted), MatDoClient + MatDoSource (the app API, cursor feed, SSE events, PATCH with
                       only the changed fields, offline queue `queue.json` with clientId and `local-…` temp ids, 401 = signed out)
-  Infrastructure/     LibraryIndex (records with path and stamp, settings, state; index.json per list on this computer), AppStore (thixdo.db: the
+  Infrastructure/     LibraryIndex (records with path and stamp, settings, state; index.json per list on this computer), AppStore (matdo.db: the
                       lists with their protected secrets and sync state), AppPaths, AppInfo, AppClock, SettingsStore, TokenStore (DPAPI / Keychain),
                       CloudClient, Log, ProblemReports
   Platform/           NetworkShares, StorageException, FileSystemActions, Windows/ (shell link, keyboard hook), Mac/ (hot key, trash)
@@ -81,7 +81,7 @@ src/ThixDo.Core       (no UI) models, business layer (static classes), list form
                       sign-in, EnsureCloudList, WebUrl/WebUrlOf), LibrarySession, CloudSyncService + CloudSyncItems (libraries) + CloudRecordMirror (the
                       records of the cloud list, mirror.json with the base of each record), HotkeyService, SampleLibrary, AccessPolicy, SettingsService,
                       UpdateService, AutostartService, InstallService, InstallerOptions, MacAppBundle, Database, Format
-src/ThixDo            the app (Avalonia): App (start, single instance, setup, tray, reminders every 20 s, the global shortcut), MainWindow (title bar
+src/MatDo            the app (Avalonia): App (start, single instance, setup, tray, reminders every 20 s, the global shortcut), MainWindow (title bar
                       with the list chooser, TaskSidebar, page host with history; keys Ctrl+1..5, Q / Ctrl+N quick add, Ctrl+, F5 Esc), Pages/
                       (TaskViewPage = Eingang/Heute/Demnächst/Projekt/Label with quick add and sections; a project in its view – list, TaskBoard or TaskCalendar, TaskForm (Aufgabe, Unteraufgaben, Kommentare,
                       Verlauf), FiltersPage + CompletedPage, ProjectsPage + ProjectForm, LabelsPage + LabelForm, LibrariesPage + LibraryForm (MatDo:
@@ -92,7 +92,7 @@ src/ThixDo            the app (Avalonia): App (start, single instance, setup, tr
                       QuickAddBox (marks over the text, chips), DuePanel (date, time, repeat presets and own rule), ColorChoice, PageFrame, PageActions,
                       EntryList, DataTable, ListToolbar, ActionBar, FormFields, …), Dialogs/ (QuickAddWindow, ConfirmDialog, AskTextDialog, …), Tray/,
                       Setup/, SelfTest, Snapshot
-tests/                ThixDo.Tests (FakeCloud, FakeMatDo, Parsing/), ThixDo.UiTests
+tests/                MatDo.Tests (FakeCloud, FakeMatDo, Parsing/), MatDo.UiTests
 docs/                 CONCEPT.md, FORMAT.md, MATDO-API.md, images/ (snapshots)
 ```
 
@@ -105,7 +105,7 @@ docs/                 CONCEPT.md, FORMAT.md, MATDO-API.md, images/ (snapshots)
 - **Check-offs** only through `TaskService.CompleteAsync`/`ReopenAsync` → the source (`TaskRules.Complete`/`Reopen` in folder lists, the server in
   MatDo). Moving, completing and deleting take sub-tasks along (any depth).
 - **The inbox** of a folder or cloud list has the id `inbox` (FORMAT.md); a second project with `isInbox` gives its tasks to it and goes into the trash.
-- **Cloud list**: one per account, made when the computer connects (`LibraryService.EnsureCloudList`, folder `Dokumente/ThixDo/ThixCloud`); a folder
+- **Cloud list**: one per account, made when the computer connects (`LibraryService.EnsureCloudList`, folder `Dokumente/MatDo/ThixCloud`); a folder
   without `.thixdo/library.json` sends nothing (above all no deletions); ids from the cloud are checked (`CloudRecordMirror.IsSafeId`); its definition
   never travels in `libraries`. Secrets (share passwords, MatDo tokens) stay on each computer (TokenStore), never in the cloud.
 - Business layer: **static classes** only; no file I/O in models or UI; **every permission and policy check in the business layer** (`AccessPolicy`,

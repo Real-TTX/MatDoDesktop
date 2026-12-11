@@ -1,8 +1,8 @@
-# ThixDo – the concept
+# MatDo – the concept
 
-ThixDo is the **task app** of the Thix family for **Windows and macOS** (Avalonia + MatDesktop, window and tray / menu bar icon); its phone sister
+MatDo is the **task app** of the Thix family for **Windows and macOS** (Avalonia + MatDesktop, window and tray / menu bar icon); its phone sister
 is the iPhone app **MatDo** in the repository MatMobile (SwiftUI, `Apps/MatDo`), which speaks the same format. Both belong to **MatDo** (`../MatDo`, the self-hosted task server with the
-Todoist-like quick add, teams and webhook), built the way ThixPhoto and ThixBill are built: the app works on a **list** (a library of tasks),
+Todoist-like quick add, teams and webhook), built the way MatPhoto and MatBill are built: the app works on a **list** (a library of tasks),
 and a list lives where the person wants it.
 
 ## Where a list lives
@@ -21,7 +21,7 @@ list switcher (iOS). **Ids** are strings: a GUID in folder and cloud lists, MatD
 
 - **Quick add** with MatDo's parser (German and English: dates, times, repetition, `#Projekt`, `/Abschnitt`, `@label`, `p1`–`p4`, `{Frist}`, the
   keywords of the person): the parser is a **port** of MatDo's `Services/Parsing/QuickAddParser.cs` and `Services/Recurrence.cs`
-  (C#: `ThixDo.Core/Parsing`, a copy – change both; Swift: `MatMobile/Apps/ThixDo/.../Parsing`, a port tested with the same cases). A MatDo list
+  (C#: `MatDo.Core/Parsing`, a copy – change both; Swift: `MatMobile/Apps/MatDo/.../Parsing`, a port tested with the same cases). A MatDo list
   asks its server (`POST tasks/quick`, `POST parse`), so the server's keywords and parser are the truth there.
 - Views like MatDo: **Eingang**, **Heute** (with overdue), **Demnächst** (next 14 days), **Projekte** with **Abschnitten** and **Unteraufgaben**,
   **Labels**, **Filter/Suche**, **Erledigt** (history of check-offs).
@@ -35,7 +35,7 @@ list switcher (iOS). **Ids** are strings: a GUID in folder and cloud lists, MatD
     by MatDo's rule; a rule that counts from the check-off has none) but not moved. A task dragged onto a day gets that day and keeps its time and
     repetition – a repeating task moves only this date (as `Schedule.resolve` on the iPhone and MatDo's `SetDueAsync`); dropped on "Ohne Datum"
     it loses date, time and repetition. A day tapped adds a task on that day; the tasks without a date stand in a strip.
-  - The calendar's arithmetic is one piece in three ports: MatDo `Services/ProjectCalendar.cs`, ThixDo `ThixDo.Core/Business/ProjectCalendar.cs`,
+  - The calendar's arithmetic is one piece in three ports: MatDo `Services/ProjectCalendar.cs`, MatDo `MatDo.Core/Business/ProjectCalendar.cs`,
     the iPhone's port in `Apps/MatDo` – change all of them.
 - A task: title, description, due date + time + repetition, deadline, priority p1–p4, labels, project/section, parent, comments, history of
   check-offs. Checking off a repeating task moves it to its next date (MatDo's `Recurrence.NextDue`).
@@ -55,10 +55,10 @@ check-offs (`comments`, `completions`) are merged by their ids.
 
 | Piece | Repository | Branch |
 |---|---|---|
-| ThixDo desktop | `Real-TTX/ThixDo` (this) | `dev` → `main` |
+| MatDo desktop | `Real-TTX/MatDoDesktop` (this) | `dev` → `main` |
 | MatDo for iPhone | `Real-TTX/MatMobile`, `Apps/MatDo` | `dev` → `main` |
 | App API + browser sign-in of devices | `Real-TTX/MatDo` | `feature/app-api` |
-| App id `do` (contract 1.26.0) | `Real-TTX/MatCloud` | `register-thixdo` |
+| App id `do` (contract 1.26.0) | `Real-TTX/MatCloud` | `register-matdo` |
 
-Accent **#D03D33** (MatDo's red); the mark is MatDo's (`MatDo/docs/logo/matdo-mark.svg`) – one mark for the task family (MatDo, ThixDo desktop,
-MatDo for iPhone), as ThixPhoto, MatPhoto and the MatPhoto iOS app share one.
+Accent **#D03D33** (MatDo's red); the mark is MatDo's (`MatDo/docs/logo/matdo-mark.svg`) – one mark for the task family (MatDo, MatDo desktop,
+MatDo for iPhone), as MatPhoto, MatPhoto and the MatPhoto iOS app share one.

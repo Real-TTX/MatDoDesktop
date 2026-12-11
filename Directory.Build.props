@@ -15,7 +15,7 @@
   </PropertyGroup>
 
   <!--
-    The desktop projects (ThixDo.Core, ThixDo and the tests) use the Windows target framework when they are built on
+    The desktop projects (MatDo.Core, MatDo and the tests) use the Windows target framework when they are built on
     Windows: it brings the Windows APIs (shell, network connections). On macOS they are plain net10.0.
     The contract of MatCloud stays net10.0-compatible code.
   -->
@@ -32,21 +32,21 @@
     The build number is the GitHub run number and increases with every build; the update check compares it.
   -->
   <PropertyGroup>
-    <ThixDoMajor>0</ThixDoMajor>
-    <ThixDoMinor>1</ThixDoMinor>
+    <MatDoMajor>0</MatDoMajor>
+    <MatDoMinor>1</MatDoMinor>
 
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
     <Channel Condition="'$(Channel)' == ''">local</Channel>
     <BuildDate Condition="'$(BuildDate)' == ''">$([System.DateTime]::UtcNow.ToString('yyyyMMdd'))</BuildDate>
 
-    <Version>$(ThixDoMajor).$(ThixDoMinor).$(BuildNumber)</Version>
-    <AssemblyVersion>$(ThixDoMajor).$(ThixDoMinor).0.0</AssemblyVersion>
-    <FileVersion>$(ThixDoMajor).$(ThixDoMinor).$(BuildNumber).0</FileVersion>
+    <Version>$(MatDoMajor).$(MatDoMinor).$(BuildNumber)</Version>
+    <AssemblyVersion>$(MatDoMajor).$(MatDoMinor).0.0</AssemblyVersion>
+    <FileVersion>$(MatDoMajor).$(MatDoMinor).$(BuildNumber).0</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Channel)' == 'release'">
-    <InformationalVersion>$(ThixDoMajor).$(ThixDoMinor).$(BuildNumber)-$(BuildDate)</InformationalVersion>
+    <InformationalVersion>$(MatDoMajor).$(MatDoMinor).$(BuildNumber)-$(BuildDate)</InformationalVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Channel)' == 'nightly'">
     <InformationalVersion>nightly-$(BuildNumber)-$(BuildDate)</InformationalVersion>
@@ -57,9 +57,9 @@
 
   <!-- The running program needs channel and build number (update check, about page). -->
   <ItemGroup>
-    <AssemblyMetadata Include="ThixDoChannel" Value="$(Channel)" />
-    <AssemblyMetadata Include="ThixDoBuildNumber" Value="$(BuildNumber)" />
-    <AssemblyMetadata Include="ThixDoRepository" Value="Real-TTX/MatDoDesktop" />
+    <AssemblyMetadata Include="MatDoChannel" Value="$(Channel)" />
+    <AssemblyMetadata Include="MatDoBuildNumber" Value="$(BuildNumber)" />
+    <AssemblyMetadata Include="MatDoRepository" Value="Real-TTX/MatDoDesktop" />
   </ItemGroup>
 
 </Project>

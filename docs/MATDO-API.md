@@ -1,14 +1,14 @@
 # MatDo as a list: the app API
 
-ThixDo (desktop) and the iPhone app MatDo open a **MatDo** server as a list through MatDo's API for apps, **`/api/apps/v1`** – beside the webhook (`/api/v1/webhook`)
-and the routes of MatDo's own pages (`/api/app/*`, cookie). The bodies are **ThixDo's format** ([FORMAT.md](FORMAT.md)): a task from MatDo and one
-from a folder list are the same thing for ThixDo. Ids are MatDo's numbers as strings (`"47"`). MatDo documents the same API in `docs/APP-API.md`.
+MatDo (desktop) and the iPhone app MatDo open a **MatDo** server as a list through MatDo's API for apps, **`/api/apps/v1`** – beside the webhook (`/api/v1/webhook`)
+and the routes of MatDo's own pages (`/api/app/*`, cookie). The bodies are **MatDo's format** ([FORMAT.md](FORMAT.md)): a task from MatDo and one
+from a folder list are the same thing for MatDo. Ids are MatDo's numbers as strings (`"47"`). MatDo documents the same API in `docs/APP-API.md`.
 
 ## Access: sign-in in the browser
 
 Each device signs in in the browser – nobody copies a key (like MatPhoto, MatPaper, MatBill; MatKit's `DeviceSignIn` speaks it):
 
-1. `POST device/start` (no token) `{ "client": "thixdo" | "matdo-ios", "deviceName": "ANNA-PC" }` →
+1. `POST device/start` (no token) `{ "client": "matdo" | "matdo-ios", "deviceName": "ANNA-PC" }` →
    `{ "deviceCode", "userCode": "WXYZ-1234", "verificationUrl": "https://do.example/Account/Apps/Link?code=WXYZ-1234", "interval": 3, "expiresIn": 600 }`.
    A MatDo without this API answers 404: the app says the server needs an update.
 2. The app shows `userCode` and opens `verificationUrl`. The person signs in to MatDo as always (password or MatIdentity), compares the code and
@@ -51,7 +51,7 @@ object **400** `invalid_body`. Ids may be sent as strings or numbers; field name
 | `GET events` | Server-Sent Events: `event: changed` whenever a project or task the person sees changed elsewhere (MatDo's `LiveService`), a ping every 25 s |
 
 Every change through this API goes the way of MatDo's pages (the same services, `LiveService.TasksChangedAsync`, the stamp), so an open MatDo window
-shows it at once; the source of a task made here is `App` (desktop) or `Mobile` (the iPhone app, client `matdo-ios`; `thixdo-ios`, its name before, counts too).
+shows it at once; the source of a task made here is `App` (desktop) or `Mobile` (the iPhone app, client `matdo-ios`; `matdo-ios`, its name before, counts too).
 
 `marks` of `parse`: `kind` is `date`, `time`, `recurrence`, `project`, `section`, `label`, `priority`, `deadline` or `description`; positions count UTF-16 units.
 

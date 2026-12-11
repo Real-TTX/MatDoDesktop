@@ -1,6 +1,6 @@
-<p align="center"><img src="branding/png/thixdo-full.png" alt="ThixDo" width="420"></p>
+<p align="center"><img src="branding/png/matdo-full.png" alt="MatDo" width="420"></p>
 
-# ThixDo
+# MatDo
 
 **Aufgaben, Projekte und Listen – für Windows und macOS.** Die Desktop-Schwester von MatDo: eine **Schnelleingabe** in einer Zeile
 („Rasen mähen morgen 17 Uhr #Haus @draußen p2“), Eingang, Heute, Demnächst, Projekte mit Abschnitten und Unteraufgaben, Labels,
@@ -11,7 +11,7 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
 
 ![Heute](docs/images/main-today-light.png)
 
-## Was ThixDo kann
+## Was MatDo kann
 
 - **Schnelleingabe** oben auf jeder Seite und **von überall** (Tastenkürzel, Standard Strg+Alt+A, und im Infobereich): Der Parser von
   MatDo liest Deutsch und Englisch – Datum, Uhrzeit, Wiederholung („jeden Montag“, „alle 2 Wochen bis 31.12.“, „ab Erledigung“),
@@ -35,7 +35,7 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
   Unteraufgaben, Kommentare, Verlauf.
 - **Wiederkehrende Aufgaben** wandern beim Abhaken zum nächsten Termin (die Frist mit), öffnen ihre Unteraufgaben wieder und sind nach
   ihrem Ende erledigt – nach den Regeln von MatDo.
-- **Erinnerungen**: eine Mitteilung zur Uhrzeit einer Aufgabe; ThixDo läuft dafür im Infobereich / in der Menüleiste.
+- **Erinnerungen**: eine Mitteilung zur Uhrzeit einer Aufgabe; MatDo läuft dafür im Infobereich / in der Menüleiste.
 - **Listen** an vier Orten: ThixCloud (eine je Konto; lokal, auch offline, auf allen Geräten gleich), Ordner, Netzwerkfreigabe (SMB,
   mit eigener Anmeldung) und MatDo (über dessen App-API; jeder Computer meldet sich im Browser an – kein Schlüssel zum Abtippen;
   offline gemachte Änderungen warten und gehen später hinaus, nie doppelt). Wechsel in der Titelleiste.
@@ -72,9 +72,9 @@ Alles im Detail: [docs/FORMAT.md](docs/FORMAT.md). Das Konzept: [docs/CONCEPT.md
 
 ## Installieren
 
-- **Windows**: `ThixDoSetup.exe` aus den [Releases](https://github.com/Real-TTX/ThixDo/releases) – das Programm ist sein eigenes
+- **Windows**: `MatDoSetup.exe` aus den [Releases](https://github.com/Real-TTX/MatDoDesktop/releases) – das Programm ist sein eigenes
   Setup (Installieren, Aktualisieren, Entfernen), pro Benutzer, ohne Administratorrechte.
-- **macOS**: `ThixDo-macOS-arm64.dmg` (Apple Silicon) oder `-x64.dmg` (Intel) – ThixDo in „Programme“ ziehen.
+- **macOS**: `MatDo-macOS-arm64.dmg` (Apple Silicon) oder `-x64.dmg` (Intel) – MatDo in „Programme“ ziehen.
 - Auch über den **ThixLauncher**.
 
 Kanäle: **Release** (`main`, `0.1.<Build>-<Datum>`), **Nightly** (`dev`, `nightly-<Build>-<Datum>`); lokale Builds heißen `local-<Datum>`.
@@ -82,10 +82,10 @@ Kanäle: **Release** (`main`, `0.1.<Build>-<Datum>`), **Nightly** (`dev`, `night
 ## Entwickeln
 
 ```powershell
-dotnet build ThixDo.slnx
-dotnet test ThixDo.slnx
-dotnet run --project src/ThixDo
-dotnet run --project src/ThixDo -- --snapshot docs/images     # alle Fenster als Bilder (hell, dunkel)
+dotnet build MatDo.slnx
+dotnet test MatDo.slnx
+dotnet run --project src/MatDo
+dotnet run --project src/MatDo -- --snapshot docs/images     # alle Fenster als Bilder (hell, dunkel)
 ```
 
 .NET 10, Avalonia 11.3 mit MatDesktop, SQLite. Hinweise zum Code: [CLAUDE.md](CLAUDE.md).

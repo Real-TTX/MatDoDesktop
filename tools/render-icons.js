@@ -1,4 +1,4 @@
-﻿// Renders the ThixDo logo (branding/*.svg) into every file the apps need, with Playwright's Chromium
+﻿// Renders the MatDo logo (branding/*.svg) into every file the apps need, with Playwright's Chromium
 // headless shell (on Windows never Edge, see __launchTarget at the end).
 //
 //   cd tools && npm install && node render-icons.js
@@ -10,8 +10,8 @@
 //   cloud      logo-cloud.svg  (full-bleed tile with a cloud badge: home screen icons, maskable)
 // Output:
 //   branding/png/*                         every size as PNG (the macOS packaging script builds the .icns from them)
-//   src/ThixDo/Assets/thixdo.ico       Windows program and window icon (16-256)
-//   src/ThixDo/Assets/*.png              window logo, tray icons
+//   src/MatDo/Assets/matdo.ico       Windows program and window icon (16-256)
+//   src/MatDo/Assets/*.png              window logo, tray icons
 'use strict';
 
 const fs = require('fs');
@@ -21,7 +21,7 @@ const { chromium } = require('playwright-core');
 const root = path.resolve(__dirname, '..');
 const branding = path.join(root, 'branding');
 const pngDir = path.join(branding, 'png');
-const appAssets = path.join(root, 'src', 'ThixDo', 'Assets');
+const appAssets = path.join(root, 'src', 'MatDo', 'Assets');
 
 const svg = (name) => fs.readFileSync(path.join(branding, name), 'utf8');
 
@@ -84,31 +84,31 @@ function ico(images) {
     const bySize = {};
     for (const size of sizes) {
       bySize[size] = await render(browser, forSize(size), size);
-      fs.writeFileSync(path.join(pngDir, `thixdo-${size}.png`), bySize[size]);
+      fs.writeFileSync(path.join(pngDir, `matdo-${size}.png`), bySize[size]);
     }
 
     // macOS app icon: the tile keeps Apple's margin (824 of 1024).
     for (const size of [16, 32, 64, 128, 256, 512, 1024]) {
       const bytes = await render(browser, forSize(size), size, 0.92);
-      fs.writeFileSync(path.join(pngDir, `thixdo-mac-${size}.png`), bytes);
+      fs.writeFileSync(path.join(pngDir, `matdo-mac-${size}.png`), bytes);
     }
 
     // Windows program icon.
     const icoSizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
-    fs.writeFileSync(path.join(appAssets, 'thixdo.ico'), ico(icoSizes.map((size) => ({ size, bytes: bySize[size] }))));
+    fs.writeFileSync(path.join(appAssets, 'matdo.ico'), ico(icoSizes.map((size) => ({ size, bytes: bySize[size] }))));
     fs.writeFileSync(path.join(appAssets, 'logo-256.png'), bySize[256]);
     fs.writeFileSync(path.join(appAssets, 'logo-64.png'), bySize[64]);
 
     // Tray: Windows uses the small colour icon (light and dark task bars), macOS the template glyph (22 pt menu bar).
     fs.writeFileSync(path.join(appAssets, 'tray-windows.ico'), ico([16, 20, 24, 32].map((size) => ({ size, bytes: bySize[size] }))));
     fs.writeFileSync(path.join(appAssets, 'tray-macos.png'), await render(browser, tray, 44, 0.82));
-    fs.writeFileSync(path.join(pngDir, 'thixdo-tray-44.png'), await render(browser, tray, 44, 0.82));
+    fs.writeFileSync(path.join(pngDir, 'matdo-tray-44.png'), await render(browser, tray, 44, 0.82));
 
     // The full-bleed tile with the cloud (home screen icons, maskable), as PNG in branding/png.
     for (const size of [180, 192, 512]) {
-      fs.writeFileSync(path.join(pngDir, `thixdo-cloud-${size}.png`), await render(browser, cloud, size));
+      fs.writeFileSync(path.join(pngDir, `matdo-cloud-${size}.png`), await render(browser, cloud, size));
     }
-    fs.writeFileSync(path.join(pngDir, 'thixdo-full.png'),
+    fs.writeFileSync(path.join(pngDir, 'matdo-full.png'),
       await (async () => {
         const context = await browser.newContext({ viewport: { width: 760, height: 200 } });
         const tab = await context.newPage();

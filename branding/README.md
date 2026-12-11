@@ -1,4 +1,4 @@
-# ThixDo – Logo
+# MatDo – Logo
 
 Das Zeichen der Aufgaben-Familie, dasselbe wie bei **MatDo** (`MatDo/docs/logo/matdo-mark.svg`): eine kurze **Checkliste** – zwei Haken,
 jeder mit seiner Zeile, die zweite Reihe etwas blasser – in Weiß auf einer Kachel im sanften Verlauf von hellerem Rot zum Akzent
@@ -14,7 +14,7 @@ der Textfarbe, „Do“ im Akzent.
 | `logo-cloud.svg` | Eintrag in ThixCloud / ThixLauncher | Kachel ohne Rand für runde Masken, mit Wolke |
 
 Erzeugt von `tools/logo.js`; `tools/render-icons.js` rendert alle Größen nach `png/` (macOS-Varianten mit Apples Rand) und die
-Programmsymbole nach `src/ThixDo/Assets` (`thixdo.ico`, `logo-256.png`, `logo-64.png`, `tray-windows.ico`, `tray-macos.png`). Gerendert
+Programmsymbole nach `src/MatDo/Assets` (`matdo.ico`, `logo-256.png`, `logo-64.png`, `tray-windows.ico`, `tray-macos.png`). Gerendert
 wird mit Playwrights Chromium-Headless-Shell (`npx playwright-core install chromium-headless-shell`), unter Windows nie mit Edge.
 
 ```powershell
