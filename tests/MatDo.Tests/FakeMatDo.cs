@@ -212,7 +212,7 @@ internal sealed class FakeMatDo : HttpMessageHandler
 
         if (path == "device/start")
         {
-            if ((string?)body["client"] != "matdo")
+            if ((string?)body["client"] != "thixdo")
             {
                 return Answer(HttpStatusCode.UnprocessableEntity, new { error = "client", message = "Unknown client.", field = "client" });
             }

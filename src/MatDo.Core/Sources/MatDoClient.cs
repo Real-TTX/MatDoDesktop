@@ -109,7 +109,7 @@ internal sealed class MatDoClient : IDisposable
     public const string BasePath = "/api/apps/v1";
 
     /// <summary>The name of this app in MatDo's list of connected apps.</summary>
-    public const string ClientId = "matdo";
+    public const string ClientId = "thixdo"; // the id the servers know this app by (MatPhoto, MatPaper, MatDo, MatBill, MatGate/MatDesk register it): it stays
 
     private readonly HttpClient _http;
 
