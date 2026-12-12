@@ -68,12 +68,15 @@
     project here; raise it to take a new MatDo.Domain. Its namespaces are global in every project.
   -->
   <PropertyGroup>
-    <MatDoDomainVersion>1.0.2</MatDoDomainVersion>
+    <MatDoDomainVersion>1.1.0</MatDoDomainVersion>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="MatDo.Domain.Parsing" />
     <Using Include="MatDo.Domain.Records" />
     <Using Include="MatDo.Domain.Texts" />
+    <Using Include="MatDo.Domain.Calendar" />
+    <Using Include="MatDo.Domain.Calendar.CalendarDay&lt;MatDo.Core.Business.TaskRow&gt;" Alias="CalendarDay" />
+    <Using Include="MatDo.Domain.Calendar.CalendarItem&lt;MatDo.Core.Business.TaskRow&gt;" Alias="CalendarItem" />
   </ItemGroup>
 
 </Project>

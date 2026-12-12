@@ -141,7 +141,7 @@ docs/                 CONCEPT.md, FORMAT.md, MATDO-API.md, images/ (snapshots)
 - **Views of a project** (10.12.2026, CONCEPT.md): `TaskProject.View` (`list`/`board`/`calendar`, a newer client's kept, shown as the list) is the
   project's – `ProjectService.SetViewAsync` (in a MatDo list a `PATCH` with only `view`, allowed to every member). Board: `TaskService.BoardOf`
   (the top tasks of `OfProject`), `MoveToSectionAsync` (sub-tasks along, a sub-task becomes a task, then the column's order). Calendar:
-  `ProjectCalendar` (a PORT of MatDo's `Services/ProjectCalendar.cs` – change both, and the iPhone's), `TaskService.CalendarOf`,
+  `ProjectCalendar` (MatDo.Domain 1.1, `MatDo.Domain.Calendar`; `CalendarDay`/`CalendarItem` are global aliases for this app's `TaskRow` in Directory.Build.props), `TaskService.CalendarOf`,
   `ScheduleOnAsync` (keeps time and rule = this date only; `SetDueAsync` of the menus still snaps a repeating task to its rule's next day). Month
   or week: `AppSettings.CalendarWeek` of this computer. A drag goes only to what is on the screen (no scrolling while dragging): the menu's „Kein
   Datum“ and Alt+arrows reach the rest.

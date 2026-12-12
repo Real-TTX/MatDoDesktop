@@ -110,7 +110,7 @@ public static class TaskService
     public static (IReadOnlyList<CalendarDay> Days, IReadOnlyList<TaskRow> Undated) CalendarOf(string projectId, string mode, DateOnly anchor)
     {
         var rows = Tree(Open().Where(task => task.ProjectId == projectId).ToList());
-        return (ProjectCalendar.Days(mode, anchor, AppClock.Today, rows), [.. rows.Where(row => row.Task.DueDate is null && row.Depth == 0)]);
+        return (ProjectCalendar.Days(mode, anchor, AppClock.Today, rows, row => row.Task), [.. rows.Where(row => row.Task.DueDate is null && row.Depth == 0)]);
     }
 
     /// <summary>The open tasks of a label.</summary>
