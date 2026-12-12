@@ -2,6 +2,7 @@ using MatDo.Core.Business;
 using MatDo.Core.Files;
 using MatDo.Core.Infrastructure;
 using MatDo.Core.Models;
+using MatDo.Core.Sources;
 
 namespace MatDo.Tests;
 
@@ -273,6 +274,24 @@ public sealed class LibraryTests : IDisposable
         Assert.False(LibraryService.CanWrite);
         Assert.NotNull(LibraryService.ReadOnlyReason);
         await Assert.ThrowsAsync<BusinessException>(() => TestData.TaskAsync("geht nicht"));
+    }
+
+    [Fact]
+    public async Task A_check_off_of_a_repeating_task_that_was_moved_since_says_so_when_it_cannot_be_taken_back()
+    {
+        await _data.OpenNewAsync();
+        var repeating = await TaskService.SaveAsync(TaskService.New() with { Content = "Wochenbericht", DueDate = AppClock.Today, Recurrence = "w:1" }, null);
+        var moved = await TaskService.CompleteAsync(repeating);
+        Assert.Equal(AppClock.Today.AddDays(7), moved.DueDate);
+        moved = await TaskService.ScheduleOnAsync(moved, AppClock.Today.AddDays(9));
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => TaskService.ReopenAsync(moved));
+        Assert.Equal(FolderSource.MovedSince, error.Message);
+
+        // an open task without any check-off is simply not done
+        var open = await TestData.TaskAsync("Offen");
+        error = await Assert.ThrowsAsync<BusinessException>(() => TaskService.ReopenAsync(open));
+        Assert.Equal("Diese Aufgabe ist nicht erledigt.", error.Message);
     }
 
     [Fact]

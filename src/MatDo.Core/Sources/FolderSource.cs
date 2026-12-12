@@ -449,9 +449,14 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         return saved;
     }, cancellationToken);
 
+    /// <summary>Why the newest check-off of a repeating task cannot be taken back: the task stands on another date than the check-off moved it to (MatDo's <c>cannot_reopen</c>).</summary>
+    public const string MovedSince = "Das lässt sich nicht mehr zurücknehmen – die Aufgabe wurde seitdem verschoben.";
+
     public Task<TaskItem> ReopenAsync(LibraryIndex index, TaskItem task, CancellationToken cancellationToken) => GatedAsync(() =>
     {
-        var reopened = TaskRules.Reopen(task) ?? throw new BusinessException("Diese Aufgabe ist nicht erledigt.");
+        // nothing to take back: a repeating task moved since its newest check-off – or an open task without a check-off to undo
+        var reopened = TaskRules.Reopen(task)
+            ?? throw new BusinessException(task.Completions.FirstOrDefault()?.NextDue is not null ? MovedSince : "Diese Aufgabe ist nicht erledigt.");
         return Save(index, reopened, task, "Wieder geöffnet", JournalChange.Reopened);
     }, cancellationToken);
 

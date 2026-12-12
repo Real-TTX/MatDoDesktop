@@ -391,7 +391,7 @@ internal sealed class MatDoClient : IDisposable
     private static string German(MatDoError? error) => error?.Error switch
     {
         "inbox" => "Den Eingang kann man nicht umbenennen, verschieben, archivieren oder löschen.",
-        "cannot_reopen" => "Das lässt sich nicht mehr zurücknehmen – die Aufgabe wurde seitdem verschoben.",
+        "cannot_reopen" => FolderSource.MovedSince,
         "invalid_body" => "Der MatDo-Server hat die Anfrage nicht verstanden (ist diese App zu alt?).",
         null => "MatDo hat das abgelehnt.",
         _ when !string.IsNullOrWhiteSpace(error.Message) => error.Message!,
