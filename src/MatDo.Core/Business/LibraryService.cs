@@ -177,6 +177,12 @@ public static class LibraryService
                     throw new BusinessException("Ein Konto hat eine ThixCloud-Liste – sie ist schon da.", nameof(LibraryInput.Kind));
                 }
 
+                if (existing is { IsOnMatCloud: true })
+                {
+                    folder = ""; // a MatDo list on the MatCloud: no folder of its own any more
+                    break;
+                }
+
                 folder = folder.Length == 0 ? existing?.FolderPath ?? DefaultCloudFolder(name) : folder;
                 if (existing is not null && !string.Equals(Path.GetFullPath(folder), Path.GetFullPath(existing.FolderPath), StringComparison.OrdinalIgnoreCase))
                 {
@@ -226,8 +232,8 @@ public static class LibraryService
             FolderPath = input.Kind is LibraryKind.Folder or LibraryKind.Cloud ? folder : "",
             ShareAddress = input.Kind == LibraryKind.NetworkShare ? share : "",
             UserName = input.Kind == LibraryKind.NetworkShare ? input.UserName.Trim() : "",
-            ServerUrl = input.Kind == LibraryKind.MatDo ? server : "",
-            AccountName = input.Kind == LibraryKind.MatDo ? input.AccountName.Trim() : "",
+            ServerUrl = input.Kind == LibraryKind.MatDo ? server : existing is { IsOnMatCloud: true } ? existing.ServerUrl : "",
+            AccountName = input.Kind == LibraryKind.MatDo ? input.AccountName.Trim() : existing is { IsOnMatCloud: true } ? existing.AccountName : "",
             HasSecret = secret is not null ? secret.Length > 0 : existing?.HasSecret ?? false,
             CreateDate = existing?.CreateDate ?? now,
             UpdateDate = now,
@@ -335,8 +341,10 @@ public static class LibraryService
         }
     }
 
-    /// <summary>MatDo's web UI of a MatDo list (its start page at the server address); null for the other kinds.</summary>
-    public static string? WebUrl(Library library) => library.Kind == LibraryKind.MatDo ? WebUrl(library.ServerUrl) : null;
+    /// <summary>MatDo's web UI of a MatDo list (its start page at the server address; on the MatCloud <c>&lt;cloud&gt;/Do/</c>); null for the other kinds.</summary>
+    public static string? WebUrl(Library library) => library.Kind == LibraryKind.MatDo ? WebUrl(library.ServerUrl)
+        : library.IsOnMatCloud && WebUrl(library.ServerUrl) is { } cloud ? cloud + "Do/" // MatDo's pages on the MatCloud
+        : null;
 
     /// <summary>The page of a task of the open MatDo list in MatDo's web UI (<c>&lt;server&gt;/Tasks/Edit?id=47</c>); null elsewhere and for a task MatDo does not know yet.</summary>
     public static string? WebUrlOf(TaskItem task)
@@ -403,9 +411,15 @@ public static class LibraryService
             source.RemoteChanged += (_, _) => _ = PollQuietlyAsync(session);
             source.SignedOut += (_, _) =>
             {
+                if (library.Kind == LibraryKind.Cloud)
+                {
+                    // the token of the ThixCloud list is the device token of the cloud: the connection is signed out, as the ThixCloud page shows
+                    CloudSyncService.DeviceRemoved();
+                }
+
                 if (ReferenceEquals(_session, session))
                 {
-                    SetStatus(new LibraryStatus(LibraryState.Offline, MatDoClient.SignedOutMessage));
+                    SetStatus(new LibraryStatus(LibraryState.Offline, source.ReadOnlyReason ?? MatDoClient.SignedOutMessage));
                     Changed?.Invoke(null, EventArgs.Empty);
                 }
             };
@@ -600,6 +614,9 @@ public static class LibraryService
 
     internal static LibrarySession? Session => _session;
 
+    /// <summary>Tells the pages that the list of lists changed (the cloud list moved into MatDo).</summary>
+    internal static void RaiseListChanged() => ListChanged?.Invoke(null, EventArgs.Empty);
+
     /// <summary>Tells the views that records changed (after a change of this computer).</summary>
     internal static void RaiseChanged()
     {
@@ -672,6 +689,13 @@ public static class LibraryService
 
     private static ITaskSource CreateSource(Library library)
     {
+        if (library.IsOnMatCloud)
+        {
+            // the ThixCloud list on a MatCloud with MatDo's module: MatDo's app API there, with the device token of the cloud connection
+            var (cloudUrl, cloudToken) = CloudSyncService.Connection();
+            return new MatDoSource(library, MatDoEndpoint.MatCloud(cloudUrl.Length > 0 ? cloudUrl : library.ServerUrl, cloudToken));
+        }
+
         var secret = library.HasSecret ? TokenStore.Read(SecretAccount(library.Id), AppStore.ReadProtectedSecret(library.Id)) : null;
         return library.Kind == LibraryKind.MatDo
             ? new MatDoSource(library, secret)

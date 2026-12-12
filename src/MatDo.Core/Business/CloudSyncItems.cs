@@ -8,7 +8,8 @@ namespace MatDo.Core.Business;
 /// <summary>
 /// MatDo's items in the general sync of MatCloud (app <see cref="AppId"/>, docs/FORMAT.md › ThixCloud): collection "libraries" (key = the GUID, data =
 /// the definition of a folder, NAS or MatDo list – never the password or the token, which stay on each computer; the ThixCloud list itself is not in it)
-/// and the records of the ThixCloud list (<see cref="CloudRecordMirror"/>). Deleting is a tombstone. The last writer wins by UpdatedAt (MatCloud's rule).
+/// and the records of the ThixCloud list (<see cref="CloudRecordMirror"/>) while it is mirrored – on a MatCloud with MatDo's module the list is MatDo's there
+/// (<see cref="CloudListMove"/>) and <c>libraries</c> is the only collection. Deleting is a tombstone. The last writer wins by UpdatedAt (MatCloud's rule).
 /// </summary>
 internal static class CloudSyncItems
 {

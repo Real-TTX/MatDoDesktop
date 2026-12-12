@@ -24,7 +24,8 @@ public sealed record SyncStatus(CloudState State, string Message, DateTimeOffset
 /// <summary>
 /// The connection to MatCloud (the general sync, see <see cref="SyncContract"/>, app "do"): signing the device in (in the browser or with a password) and
 /// out, and one background loop that keeps the lists the same on every device:
-///   push local changes (list definitions without their passwords and tokens, the records of the ThixCloud list) -> pull the changes of the account -> long poll.
+///   push local changes (list definitions without their passwords and tokens, the records of the ThixCloud list while it is mirrored) -> ask whether the
+///   MatCloud has MatDo's module (<see cref="CloudListMove"/>: then the list moves into MatDo once) -> pull the changes of the account -> long poll.
 /// A local change wakes the loop at once (<see cref="Kick"/>), a change elsewhere ends the long poll. Without network the
 /// loop waits and tries again (2 s, 4 s ... 60 s); a removed device (401) signs out.
 /// </summary>
@@ -323,6 +324,9 @@ public static class CloudSyncService
             CloudRecordMirror.Forget(list.Id);
         }
 
+        CloudListMove.SignedIn(url, login.Account.UserName);
+        CloudListMove.AskSoon();
+
         LibraryService.EnsureCloudList();
         Log.Info($"Connected to {url} as device {login.DeviceId}");
         Start();
@@ -350,7 +354,11 @@ public static class CloudSyncService
             var token = ReadToken(cloud);
             if (!cloud.IsConnected || token is null)
             {
-                SignedOut(cloud, "Der Zugang zur Cloud fehlt – bitte neu anmelden.");
+                if (_status.State != CloudState.SignedOut)
+                {
+                    SignedOut(cloud, "Der Zugang zur Cloud fehlt – bitte neu anmelden.");
+                }
+
                 return;
             }
 
@@ -358,7 +366,7 @@ public static class CloudSyncService
             {
                 using var client = CloudClient.Create(cloud.ServerUrl, token);
                 SetStatus(_status with { State = CloudState.Syncing, Message = "Synchronisiere …" });
-                await RoundAsync(client, stopToken);
+                await RoundAsync(client, cloud.ServerUrl, token, stopToken);
                 SetStatus(new SyncStatus(CloudState.Online, "Synchronisiert", DateTimeOffset.Now));
                 delay = TimeSpan.FromSeconds(2);
 
@@ -410,6 +418,7 @@ public static class CloudSyncService
     {
         Stop();
         _status = new SyncStatus(CloudState.Off, NotConnected);
+        CloudListMove.AskSoon();
     }
 
     /// <summary>One round without the long poll (tests).</summary>
@@ -418,14 +427,33 @@ public static class CloudSyncService
         var cloud = SettingsService.Get().Cloud;
         var token = ReadToken(cloud) ?? throw new InvalidOperationException("This computer is not connected.");
         using var client = CloudClient.Create(cloud.ServerUrl, token);
-        await RoundAsync(client, cancellationToken);
+        await RoundAsync(client, cloud.ServerUrl, token, cancellationToken);
     }
 
-    /// <summary>push local changes -> pull the account's changes.</summary>
-    private static async Task RoundAsync(CloudClient client, CancellationToken cancellationToken)
+    /// <summary>
+    /// push local changes -> pull the account's changes. The records of the cloud list travel only while it is mirrored: a MatCloud with MatDo's module
+    /// (<see cref="CloudListMove"/>, asked at the first round and then now and then) makes it a MatDo list there, and the general sync keeps only
+    /// <c>libraries</c>.
+    /// </summary>
+    private static async Task RoundAsync(CloudClient client, string serverUrl, string token, CancellationToken cancellationToken)
     {
         await PushAsync(client, cancellationToken);
-        await PushRecordsAsync(client, cancellationToken);
+        if (!await CloudListMove.CheckAsync(serverUrl, token, force: false, cancellationToken))
+        {
+            try
+            {
+                await PushRecordsAsync(client, cancellationToken);
+            }
+            catch (CloudException exception) when (exception.IsForbidden)
+            {
+                // the MatCloud may have taken MatDo's module since the last question: then the records are MatDo's now
+                if (!await CloudListMove.CheckAsync(serverUrl, token, force: true, cancellationToken))
+                {
+                    throw;
+                }
+            }
+        }
+
         await PullAsync(client, cancellationToken);
     }
 
@@ -568,6 +596,24 @@ public static class CloudSyncService
             {
                 return;
             }
+        }
+    }
+
+    /// <summary>The server and the device token of the cloud connection (empty and null when this computer is not connected): the ThixCloud list on a MatCloud with MatDo's module speaks MatDo's app API with them.</summary>
+    internal static (string ServerUrl, string? Token) Connection()
+    {
+        var cloud = SettingsService.Get().Cloud;
+        return (cloud.IsConnected ? cloud.ServerUrl : "", ReadToken(cloud));
+    }
+
+    /// <summary>The MatCloud no longer knows the device token (a 401 of the ThixCloud list on MatDo's module): signed out, as the loop does it.</summary>
+    internal static void DeviceRemoved()
+    {
+        var cloud = SettingsService.Get().Cloud;
+        if (cloud.IsConnected)
+        {
+            SignedOut(cloud, "Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.");
+            Kick();
         }
     }
 

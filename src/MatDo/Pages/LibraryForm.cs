@@ -49,6 +49,7 @@ public sealed class LibraryForm : UserControl
     private string _accountName = "";
     private string? _token;
     private Guid? _id;
+    private bool _onMatCloud;
     private CancellationTokenSource? _signingIn;
 
     public LibraryForm()
@@ -200,6 +201,7 @@ public sealed class LibraryForm : UserControl
         _fields.Clear();
         _frame.Message.Hide();
         var library = id is { } known ? LibraryService.Find(known) : null;
+        _onMatCloud = library is { IsOnMatCloud: true };
         _frame.TitleText.Text = library is null ? "Neue Liste" : $"Liste „{library.Name}“";
         _frame.Subtitle = library is null ? "" : $"{KindName(library.Kind)} · {library.Address}";
         _name.Text = library?.Name ?? "";
@@ -244,13 +246,17 @@ public sealed class LibraryForm : UserControl
 
     private void ShowKind()
     {
-        _folderPart.IsVisible = Kind is LibraryKind.Folder or LibraryKind.Cloud;
+        _folderPart.IsVisible = Kind is LibraryKind.Folder || (Kind == LibraryKind.Cloud && !_onMatCloud);
         _sharePart.IsVisible = Kind == LibraryKind.NetworkShare;
         _matDoPart.IsVisible = Kind == LibraryKind.MatDo;
         _folderField.Hint = Kind == LibraryKind.Cloud
             ? "Leer: Dokumente/MatDo/<Name>. Hier liegt die lesbare Kopie; die ThixCloud gleicht sie mit deinen anderen Geräten ab."
             : "Hier legt MatDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.";
-        if (Kind == LibraryKind.Cloud && !CloudSyncService.IsConnected)
+        if (Kind == LibraryKind.Cloud && _onMatCloud)
+        {
+            _frame.Message.Show("Diese ThixCloud-Liste ist eine MatDo-Liste auf deiner MatCloud – mit Teams, Zuständigen und Kommentaren. Ihre Kopie im Ordner von früher bleibt als Sicherung liegen.", InfoSeverity.Info);
+        }
+        else if (Kind == LibraryKind.Cloud && !CloudSyncService.IsConnected)
         {
             _frame.Message.Show("Für eine ThixCloud-Liste verbinde MatDo zuerst mit der ThixCloud (Einstellungen › ThixCloud).", InfoSeverity.Warning);
         }

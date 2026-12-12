@@ -35,8 +35,75 @@ public static class CloudRecordMirror
     /// <summary>Records came from the cloud into the open list (the index reads them).</summary>
     public static event EventHandler? RecordsArrived;
 
-    /// <summary>The ThixCloud list of this computer (null without one).</summary>
-    internal static Library? CloudList() => AppStore.LoadLibraries().FirstOrDefault(library => library.Kind == LibraryKind.Cloud);
+    /// <summary>The ThixCloud list of this computer while it is mirrored (null without one, and once it is a MatDo list on the MatCloud: then nothing is mirrored).</summary>
+    internal static Library? CloudList() => AppStore.LoadLibraries().FirstOrDefault(library => library.Kind == LibraryKind.Cloud && !library.IsOnMatCloud);
+
+    /// <summary>A record of the cloud list that this computer changed, made or deleted and had not pushed yet.</summary>
+    /// <param name="Collection"><c>projects</c>, <c>labels</c>, <c>tasks</c> or <c>settings</c>.</param>
+    /// <param name="Id">Its id in the folder = its key in the general sync.</param>
+    /// <param name="Local">The record as the folder has it (compact JSON); null when it was deleted here.</param>
+    /// <param name="Base">The version the cloud had when this computer last sent or took it (the base); null when it never went up.</param>
+    internal sealed record UnsentRecord(string Collection, string Id, string? Local, string? Base);
+
+    /// <summary>
+    /// What this computer changed, made or deleted in the folder of the cloud list and did not push yet, compared with the bases in <c>mirror.json</c>
+    /// (the move of the list into MatDo replays it). Changes nothing; a folder without <c>.thixdo/library.json</c> has nothing to send.
+    /// </summary>
+    internal static List<UnsentRecord> Unsent(Library list)
+    {
+        var unsent = new List<UnsentRecord>();
+        if (list.FolderPath.Length == 0 || !File.Exists(LibraryLayout.ManifestFile(list.FolderPath)))
+        {
+            return unsent;
+        }
+
+        var state = Load(list.Id);
+        var byPath = state.Records.Where(pair => !pair.Value.IsDeleted && pair.Value.Path.Length > 0)
+            .GroupBy(pair => pair.Value.Path, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Key, StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (path, kind, file) in Files(list.FolderPath))
+        {
+            if (byPath.TryGetValue(path, out var knownKey))
+            {
+                // a file that cannot be read now is never taken for a deletion
+                seen.Add(knownKey);
+                if (state.Records[knownKey] is { } same && same.Stamp.Length > 0 && same.Stamp == FolderSource.StampOf(file))
+                {
+                    continue;
+                }
+            }
+
+            if (ReadLocal(file.FullName, kind) is not { } local)
+            {
+                continue;
+            }
+
+            var key = KeyOf(local.Collection, local.Id);
+            if (unsent.Any(record => KeyOf(record.Collection, record.Id) == key))
+            {
+                continue; // two files of one id: the first one counts
+            }
+
+            seen.Add(key);
+
+            state.Records.TryGetValue(key, out var known);
+            if (known is { IsDeleted: false } && known.Hash == local.Hash)
+            {
+                continue;
+            }
+
+            unsent.Add(new UnsentRecord(local.Collection, local.Id, local.Json, known is { IsDeleted: false } ? known.Data : null));
+        }
+
+        foreach (var (key, known) in state.Records.Where(pair => !pair.Value.IsDeleted && !seen.Contains(pair.Key)))
+        {
+            var (collection, id) = SplitKey(key);
+            unsent.Add(new UnsentRecord(collection, id, null, known.Data));
+        }
+
+        return unsent;
+    }
 
     /// <summary>The records of the cloud list whose files changed since the last round, as items to push (at most <paramref name="limit"/>).</summary>
     internal static List<SyncItemDto> PendingItems(int limit)
