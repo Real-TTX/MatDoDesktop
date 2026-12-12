@@ -11,7 +11,7 @@ and a list lives where the person wants it.
 |---|---|---|---|
 | **Ordner** | a folder of readable JSON files on this computer ([FORMAT.md](FORMAT.md)) | yes | – |
 | **NAS** (SMB) | the same folder on a share; several computers at once, no database on the share | yes | – |
-| **ThixCloud** | MatCloud's general sync, app id `do`: every record one item ([FORMAT.md › Cloud](FORMAT.md#thixcloud)); on the desktop a local folder in the format that the cloud keeps the same on every device | yes | yes |
+| **ThixCloud** | the account's one list in MatCloud, app id `do` ([FORMAT.md › ThixCloud](FORMAT.md#thixcloud)): on a MatCloud with MatDo's module a **MatDo list** there (MatDo's app API at `<cloud>/api/v1/do` with the cloud's device token – teams, assignees, comments of others included; the desktop moves its copy once); on an older MatCloud the general sync with every record one item, on the desktop a local folder in the format that the cloud keeps the same on every device | yes | yes |
 | **MatDo** | a self-hosted MatDo server through its app API `/api/apps/v1` ([MATDO-API.md](MATDO-API.md)); sign-in in the browser, no key copied by hand | yes | yes |
 
 A person can have several lists (e.g. "Privat" in ThixCloud, "Firma" on a MatDo server) and switches between them in the title bar (desktop) or in the
@@ -41,8 +41,9 @@ list switcher (iOS). **Ids** are strings: a GUID in folder and cloud lists, MatD
   check-offs. Checking off a repeating task moves it to its next date (MatDo's `Recurrence.NextDue`).
 - Teams exist only in MatDo: a MatDo list shows team projects, the assignee, and lets a person assign a member.
 - **Reminders**: the desktop shows a notification at the time of a task (tray app); iOS schedules local notifications for the tasks with a time.
-- **Offline**: folder and cloud lists work offline by nature (the cloud catches up). A MatDo list keeps the last state on the device and queues
-  changes (each with a `clientId`, so a retry never makes a task twice) until the server is reached again.
+- **Offline**: folder lists and a mirrored cloud list work offline by nature (the cloud catches up). A MatDo list – also the ThixCloud list on a
+  MatCloud with MatDo's module – keeps the last state on the device and queues changes (each with a `clientId`, so a retry never makes a task twice)
+  until the server is reached again.
 
 ## Conflicts
 
@@ -59,6 +60,7 @@ check-offs (`comments`, `completions`) are merged by their ids.
 | MatDo for iPhone | `Real-TTX/MatMobile`, `Apps/MatDo` | `dev` → `main` |
 | App API + browser sign-in of devices | `Real-TTX/MatDo` | `feature/app-api` |
 | App id `do` (contract 1.26.0) | `Real-TTX/MatCloud` | `register-matdo` |
+| MatDo's module in MatCloud (`/api/v1/do`, `legacy-ids`) | `Real-TTX/MatDo` (`MatDo.CloudModule`), `Real-TTX/MatCloud` | PR MatCloud#7 |
 
 Accent **#D03D33** (MatDo's red); the mark is MatDo's (`MatDo/docs/logo/matdo-mark.svg`) – one mark for the task family (MatDo, MatDo desktop,
 MatDo for iPhone), as MatPhoto, MatPhoto and the MatPhoto iOS app share one.
