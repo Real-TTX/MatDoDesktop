@@ -22,7 +22,7 @@ namespace MatDo.Core.Business;
 /// <item>what this computer changed, made or deleted in the folder and had not pushed (<see cref="CloudRecordMirror.Unsent"/>, against the bases in
 /// <c>mirror.json</c>) is replayed through MatDo's API: the old keys become MatDo's ids through <c>GET legacy-ids</c>; a change is a <c>PATCH</c> with only the
 /// changed fields (check-offs, reopens, comments and sections with their own calls); a task made here and never pushed a <c>POST tasks</c> with a
-/// <c>clientId</c> derived from the list and the old id (a retry gives the same task); a project or label made here is taken over when MatDo has one of that
+/// <c>clientId</c> = the old id when it is a uuid, else derived from the list and the old id (a retry gives the same task); a project or label made here is taken over when MatDo has one of that
 /// name, else made; a deletion is a <c>DELETE</c>. The steps done are kept in <c>move.json</c>, so an interrupted move goes on where it stopped;</item>
 /// <item>the list keeps its id, name and place in the menu, gets the MatCloud as its address (<see cref="Library.IsOnMatCloud"/>) and opens as a
 /// <see cref="MatDoSource"/>; its index, mirror state and progress are dropped (the first change feed is full);</item>
@@ -536,9 +536,18 @@ internal static class CloudListMove
             }
         }
 
-        /// <summary>The clientId of a task made in the folder: the same for the same list and old id on every try.</summary>
+        /// <summary>
+        /// The clientId of a task made in the folder: its old id when that is a uuid (MatDo's import keeps the old key of a task as its clientId, so a task
+        /// the cloud had already – a push whose answer was lost – comes back instead of a second one; MatDo for iPhone does the same), else one derived from
+        /// the list and the old id; the same on every try.
+        /// </summary>
         private string ClientIdOf(string oldId)
         {
+            if (Guid.TryParse(oldId, out var uuid))
+            {
+                return uuid.ToString("D");
+            }
+
             var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{_listId:N}/task/{oldId}"))[..16];
             bytes[7] = (byte)((bytes[7] & 0x0F) | 0x40);
             bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
