@@ -37,7 +37,7 @@ public sealed class MatDoLiveTests : IDisposable
         var marker = $"MatDo-Livetest {Guid.NewGuid():N}"[..28];
         var preview = await QuickAddService.PreviewAsync($"{marker} morgen 9 Uhr p2");
         Assert.Equal(2, preview.Priority);
-        Assert.Contains(preview.Marks, mark => mark.Kind == Core.Parsing.TokenKind.Date);
+        Assert.Contains(preview.Marks, mark => mark.Kind == MatDo.Domain.Parsing.TokenKind.Date);
 
         var task = await QuickAddService.AddAsync($"{marker} morgen 9 Uhr p2 jeden Montag");
         try

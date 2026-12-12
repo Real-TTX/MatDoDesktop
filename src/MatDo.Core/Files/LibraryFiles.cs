@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace MatDo.Core.Files;
 
@@ -22,7 +23,11 @@ public sealed record LibraryManifest
 /// <summary>Reads and writes the JSON files of a list: indented and readable (UTF-8, umlauts as they are), written atomically.</summary>
 public static class LibraryFiles
 {
-    /// <summary>The JSON of every file of a list, of the cloud items and of MatDo's app API: camelCase, enums as their names, dates as yyyy-MM-dd.</summary>
+    /// <summary>
+    /// The JSON of every file of a list, of the cloud items and of MatDo's app API: camelCase, enums as their names, dates as yyyy-MM-dd. The records
+    /// (MatDo.Domain) take their source-generated contracts (<see cref="RecordJsonContext"/>, the same JSON as <see cref="RecordFormat.Options"/>),
+    /// everything else of this app the reflection-based ones.
+    /// </summary>
     public static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
@@ -31,6 +36,7 @@ public static class LibraryFiles
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() },
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(RecordJsonContext.Default, new DefaultJsonTypeInfoResolver()),
     };
 
     public static LibraryManifest? ReadManifest(string root) => ReadJson<LibraryManifest>(LibraryLayout.ManifestFile(root));

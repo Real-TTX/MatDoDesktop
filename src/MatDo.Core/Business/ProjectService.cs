@@ -251,7 +251,7 @@ public static class KeywordService
     public static ListSettings Get() => LibraryService.Session?.Index.Settings ?? ListSettings.Default;
 
     /// <summary>Saves the words per kind (a line of words separated by commas per kind).</summary>
-    public static Task<ListSettings> SaveAsync(IReadOnlyDictionary<Parsing.KeywordKind, string> words, CancellationToken cancellationToken = default)
+    public static Task<ListSettings> SaveAsync(IReadOnlyDictionary<KeywordKind, string> words, CancellationToken cancellationToken = default)
     {
         var session = LibraryService.RequireSession();
         if (session.Source.IsServer)

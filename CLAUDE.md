@@ -22,7 +22,7 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
 - `dotnet build MatDo.slnx` – expected: 0 warnings, 0 errors. On Windows the projects target `net10.0-windows10.0.19041.0`, elsewhere `net10.0`
   (`DesktopTargetFramework` in `Directory.Build.props`).
 - `dotnet test MatDo.slnx`:
-  - `tests/MatDo.Tests` (no UI): `Parsing/` (MatDo's parser and recurrence tests, ported), the format (`FormatTests`: paths and safe names, unknown
+  - `tests/MatDo.Tests` (no UI): the format (`FormatTests`: paths and safe names, unknown
     fields kept, check-off rules incl. repeating tasks / end date / sub-tasks / deadline shift / 100 completions, merge per field), folder lists
     (`ProjectViewTests`: the field view, the board's moves with sub-tasks and order, the calendar and a task moved onto a day; `LibraryTests`: readable files, moves with name/project/completion, sub-tasks along, trash, two computers (a change shows on the other; different
     fields of one task both kept), the quick add with keywords and page defaults, views, projects/sections/labels, a second inbox adopted, read only
@@ -47,9 +47,13 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
   `node ../MatCloud/tools/contract-copy.js src/MatDo.Core`. Collections: `libraries`, `projects`, `labels`, `tasks`, `settings`.
 - **MatDesktop** (`src/MatDo/MatDesktop/`, 0.5.1) is a COPY from MatDesign: never edit it here (the sidebar is our own `Controls/TaskSidebar`).
   The menu of the program on macOS (MatAppMenu: `DisableDefaultApplicationMenuItems = true` in the `MacOSPlatformOptions` of `Program.BuildAvaloniaApp` – not `UseMatAppMenu()`, which those options would undo – and `MatAppMenu.Install` in `App.Initialize`): „Über MatDo“ opens the About page, „Einstellungen …“ (⌘,) the settings page (both through `ShowMainWindow`, also when the window is hidden); „MatDo beenden“ (⌘Q) = `ExitApplication`, the tray's Beenden.
-- **The parser** (`src/MatDo.Core/Parsing/QuickAddParser.cs`, `Recurrence.cs`, `Dates.cs`) is a COPY of MatDo's `Services/Parsing/QuickAddParser.cs`,
-  `Services/Recurrence.cs` and `Services/Dates.cs` (only the namespace changed; `Texts.cs` holds `KeywordKind` and the EN/DE texts it needs).
-  **Change both repositories together**; `tests/MatDo.Tests/Parsing` are MatDo's tests of it.
+- **The domain is the package MatDo.Domain** (MatDo's repository, `src/MatDo.Domain`; MatDesign `docs/DOMAIN-PACKAGES.md`): the parser (`QuickAddParser`,
+  `Recurrence`, `KeywordKind` – `MatDo.Domain.Parsing`), the dates and texts (`Dates`, `Text`, `Languages` – `MatDo.Domain.Texts`), the records of the format
+  and the rules of tasks (`TaskItem`, `TaskProject`, `TaskLabel`, `ListSettings`, `Palette`, `RecordFormat`, `TaskRules` – `MatDo.Domain.Records`). Never copied
+  here: its version is `MatDoDomainVersion` in `Directory.Build.props` (the three namespaces are global usings there), it comes from GitHub Packages
+  (`nuget.config`; CI: `NUGET_AUTH_TOKEN` = the workflow's token; a computer: `NUGET_AUTH_TOKEN` = a token with read:packages, e.g. `gh auth token` after
+  `gh auth refresh -s read:packages`). A change of the domain is made in MatDo (its tests and fixtures), published as a new version, then raised here.
+  `LibraryFiles.Options` puts the records' source-generated contracts (`RecordJsonContext`) first: the trimmed program needs no reflection for them.
 - The global shortcut (`HotkeyService`, `Platform/Windows/WindowsKeyboardHook`, `Platform/Mac/MacHotkey`) is a copy of ThixFred's.
 - Icons: `cd tools && npm install && node logo.js && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/MatDo/Assets`.
   render-icons.js uses Playwright's headless shell, never Edge with a fresh profile.
@@ -59,11 +63,9 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
 ## Map
 
 ```
-src/MatDo.Core       (no UI) models, business layer (static classes), list format, parser, sources, infrastructure, native code
+src/MatDo.Core       (no UI) models, business layer (static classes), list files, sources, infrastructure, native code (the domain: MatDo.Domain)
   MatCloud/           COPY of MatCloud's contract (CloudApps.Do, general sync, sign-in, CloudHandoff)
-  Parsing/            COPY of MatDo's parser: QuickAddParser (marks per kind), Recurrence (rules d/wd/w/m/y, ;c, ;u=, NextDue), Dates, Texts
-  Models/             Tasks (ITaskRecord with Id/Revision/UpdatedAt/UpdatedBy/FormatVersion/Extra, TaskProject with ProjectSection, TaskLabel, TaskItem
-                      with TaskComment/TaskCompletion, ListSettings (keywords), Palette = MatDo's colours, ShortTimeConverter HH:mm), Library
+  Models/             Library
                       (LibraryKind Folder/NetworkShare/MatDo/Cloud), AppSettings (NotifyReminders, QuickAddHotkey), Hotkey, SyncState, BusinessException
   Files/              the format: LibraryLayout (PathOf a record with its project's name, SafeName, ShortId, folders), LibraryFiles (JSON options,
                       atomic writes, manifest), LibraryJournal (own file per device, whole lines, HistoryOf by id)
@@ -76,7 +78,7 @@ src/MatDo.Core       (no UI) models, business layer (static classes), list forma
                       lists with their protected secrets and sync state), AppPaths, AppInfo, AppClock, SettingsStore, TokenStore (DPAPI / Keychain),
                       CloudClient, Log, ProblemReports
   Platform/           NetworkShares, StorageException, FileSystemActions, Windows/ (shell link, keyboard hook), Mac/ (hot key, trash)
-  Business/           TaskRules (Complete/Reopen/DescendantsOf, Merge per field by JSON, ChangedFields), TaskService (views Today/Upcoming/OfProject
+  Business/           TaskService (views Today/Upcoming/OfProject
                       (tree with sections)/OfLabel/Search/Completed, every change of a task), ProjectService (+ sections), LabelService, KeywordService,
                       QuickAddService (+ QuickAddDefaults, TaskFormat, ReminderService), LibraryService (CRUD of lists, open, scan, watch loop, MatDo
                       sign-in, EnsureCloudList, WebUrl/WebUrlOf), LibrarySession, CloudSyncService + CloudSyncItems (libraries) + CloudRecordMirror (the
@@ -93,7 +95,7 @@ src/MatDo            the app (Avalonia): App (start, single instance, setup, tra
                       QuickAddBox (marks over the text, chips), DuePanel (date, time, repeat presets and own rule), ColorChoice, PageFrame, PageActions,
                       EntryList, DataTable, ListToolbar, ActionBar, FormFields, …), Dialogs/ (QuickAddWindow, ConfirmDialog, AskTextDialog, …), Tray/,
                       Setup/, SelfTest, Snapshot
-tests/                MatDo.Tests (FakeCloud, FakeMatDo, Parsing/), MatDo.UiTests
+tests/                MatDo.Tests (FakeCloud, FakeMatDo), MatDo.UiTests (the parser's own tests and fixtures are MatDo.Domain's, in MatDo)
 docs/                 CONCEPT.md, FORMAT.md, MATDO-API.md, images/ (snapshots)
 ```
 

@@ -169,7 +169,7 @@ public sealed class LibraryTests : IDisposable
         await _data.OpenNewAsync();
         var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus" }, null);
         haus = await ProjectService.AddSectionAsync(haus, "Garten");
-        await KeywordService.SaveAsync(new Dictionary<Core.Parsing.KeywordKind, string> { [Core.Parsing.KeywordKind.Project] = "Projekt", [Core.Parsing.KeywordKind.Label] = "Label" });
+        await KeywordService.SaveAsync(new Dictionary<MatDo.Domain.Parsing.KeywordKind, string> { [MatDo.Domain.Parsing.KeywordKind.Project] = "Projekt", [MatDo.Domain.Parsing.KeywordKind.Label] = "Label" });
 
         var task = await QuickAddService.AddAsync("Rasen mähen morgen 17 Uhr #Haus /Garten @draußen p2 jeden Samstag");
         Assert.Equal("Rasen mähen", task.Content);
@@ -191,8 +191,8 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal(AppClock.Today, fromText.DueDate);
 
         var preview = QuickAddService.Preview("Milch morgen #Haus");
-        Assert.Contains(preview.Marks, mark => mark.Kind == Core.Parsing.TokenKind.Date);
-        Assert.Contains(preview.Marks, mark => mark.Kind == Core.Parsing.TokenKind.Project);
+        Assert.Contains(preview.Marks, mark => mark.Kind == MatDo.Domain.Parsing.TokenKind.Date);
+        Assert.Contains(preview.Marks, mark => mark.Kind == MatDo.Domain.Parsing.TokenKind.Project);
     }
 
     [Fact]

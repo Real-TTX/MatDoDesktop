@@ -10,8 +10,8 @@ public sealed record QuickAddRequest(string Text, string? ProjectId = null, stri
 /// <summary>A member of a MatDo team project (for the assignee).</summary>
 public sealed record ProjectMember(string Id, string Name);
 
-/// <summary>A mark of the quick add in the text: where it stands and what it is (<see cref="Parsing.TokenKind"/>).</summary>
-public sealed record QuickAddMark(int Start, int Length, Parsing.TokenKind Kind);
+/// <summary>A mark of the quick add in the text: where it stands and what it is (<see cref="TokenKind"/>).</summary>
+public sealed record QuickAddMark(int Start, int Length, TokenKind Kind);
 
 /// <summary>What the parser reads from a quick add text, for the live marks and the preview chips.</summary>
 public sealed record QuickAddPreview
@@ -73,7 +73,7 @@ internal interface ITaskSource : IDisposable
 
     /// <summary>
     /// Saves a record: a new one (<paramref name="original"/> null), or a change of <paramref name="original"/> – when the list has another revision now,
-    /// the save merges per field (<see cref="Business.TaskRules.Merge{T}"/>). Returns the record as saved and puts it into the index.
+    /// the save merges per field (<see cref="TaskRules.Merge{T}"/>). Returns the record as saved and puts it into the index.
     /// </summary>
     Task<T> SaveAsync<T>(LibraryIndex index, T record, T? original, string summary, CancellationToken cancellationToken)
         where T : class, ITaskRecord;
@@ -81,7 +81,7 @@ internal interface ITaskSource : IDisposable
     /// <summary>Moves a record into the trash of the list (a task with its sub-tasks; a project with its tasks).</summary>
     Task DeleteAsync(LibraryIndex index, ITaskRecord record, CancellationToken cancellationToken);
 
-    /// <summary>Checks a task off (<see cref="Business.TaskRules.Complete"/>, the server's rules in MatDo) and returns it as it is now.</summary>
+    /// <summary>Checks a task off (<see cref="TaskRules.Complete"/>, the server's rules in MatDo) and returns it as it is now.</summary>
     Task<TaskItem> CompleteAsync(LibraryIndex index, TaskItem task, CancellationToken cancellationToken);
 
     /// <summary>Takes back the newest check-off.</summary>

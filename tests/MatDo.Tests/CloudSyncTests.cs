@@ -67,7 +67,7 @@ public sealed class CloudSyncTests : IDisposable
         await OpenCloudListAsync();
         var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus", Color = "#299438" }, null);
         var task = await TestData.TaskAsync("Rasen mähen", haus.Id, AppClock.Today);
-        await KeywordService.SaveAsync(new Dictionary<Core.Parsing.KeywordKind, string> { [Core.Parsing.KeywordKind.Project] = "Projekt" });
+        await KeywordService.SaveAsync(new Dictionary<MatDo.Domain.Parsing.KeywordKind, string> { [MatDo.Domain.Parsing.KeywordKind.Project] = "Projekt" });
         await CloudSyncService.SyncOnceAsync();
 
         Assert.Contains(_cloud.Live("projects"), item => item.Key == haus.Id);

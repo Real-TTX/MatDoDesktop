@@ -7,7 +7,6 @@ using Avalonia.Media;
 using MatDesktop;
 using MatDo.Core.Business;
 using MatDo.Core.Infrastructure;
-using MatDo.Core.Parsing;
 
 namespace MatDo.Controls;
 

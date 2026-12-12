@@ -62,4 +62,18 @@
     <AssemblyMetadata Include="MatDoRepository" Value="Real-TTX/MatDoDesktop" />
   </ItemGroup>
 
+  <!--
+    The domain of MatDo (parser, repetitions, dates, the records of the format, the rules of tasks) is the NuGet package MatDo.Domain of MatDo's
+    repository (Real-TTX/MatDo, src/MatDo.Domain; MatDesign docs/DOMAIN-PACKAGES.md), from GitHub Packages (nuget.config). One version for every
+    project here; raise it to take a new MatDo.Domain. Its namespaces are global in every project.
+  -->
+  <PropertyGroup>
+    <MatDoDomainVersion>1.0.2</MatDoDomainVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="MatDo.Domain.Parsing" />
+    <Using Include="MatDo.Domain.Records" />
+    <Using Include="MatDo.Domain.Texts" />
+  </ItemGroup>
+
 </Project>

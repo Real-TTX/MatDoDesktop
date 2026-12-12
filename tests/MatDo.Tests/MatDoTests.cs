@@ -123,7 +123,7 @@ public sealed class MatDoTests : IDisposable
         var preview = await QuickAddService.PreviewAsync("Milch morgen p1");
         Assert.Contains("POST parse", _server.Requests);
         Assert.Equal(1, preview.Priority);
-        Assert.Contains(preview.Marks, mark => mark.Kind == Core.Parsing.TokenKind.Date);
+        Assert.Contains(preview.Marks, mark => mark.Kind == MatDo.Domain.Parsing.TokenKind.Date);
 
         var task = await QuickAddService.AddAsync("Milch morgen p1");
         Assert.Contains("POST tasks/quick", _server.Requests);
@@ -135,7 +135,7 @@ public sealed class MatDoTests : IDisposable
         Assert.Equal("Garten", _server.Projects[project.Id].Sections.Single().Name);
         var label = await LabelService.SaveAsync(LabelService.New() with { Name = "wichtig" }, null);
         Assert.True(_server.Labels.ContainsKey(label.Id));
-        await Assert.ThrowsAsync<BusinessException>(() => KeywordService.SaveAsync(new Dictionary<Core.Parsing.KeywordKind, string>()));
+        await Assert.ThrowsAsync<BusinessException>(() => KeywordService.SaveAsync(new Dictionary<MatDo.Domain.Parsing.KeywordKind, string>()));
     }
 
     [Fact]

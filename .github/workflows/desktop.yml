@@ -43,6 +43,7 @@ on:
 
 permissions:
   contents: write
+  packages: read   # the domain package MatDo.Domain from GitHub Packages (nuget.config)
 
 # One run per branch at a time: two quick pushes must not upload to the same release channel at once (queued, not cancelled).
 concurrency:
@@ -53,6 +54,8 @@ env:
   DOTNET_VERSION: '10.0.x'
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # nuget.config reads it for GitHub Packages (MatDo.Domain of Real-TTX/MatDo, a public package: this repository's token may read it)
+  NUGET_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   version:

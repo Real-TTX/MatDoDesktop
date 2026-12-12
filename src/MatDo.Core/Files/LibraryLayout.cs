@@ -25,7 +25,8 @@ public static class LibraryLayout
     /// <summary>The hidden folder of the list's own data.</summary>
     public const string DataFolder = ".thixdo";
 
-    public const int FormatVersion = 1;
+    /// <summary>The version of the format (MatDo.Domain <see cref="RecordFormat.FormatVersion"/>).</summary>
+    public const int FormatVersion = RecordFormat.FormatVersion;
 
     public const string SettingsFileName = "Einstellungen.json";
 

@@ -20,8 +20,8 @@ list switcher (iOS). **Ids** are strings: a GUID in folder and cloud lists, MatD
 ## What the apps do (v1)
 
 - **Quick add** with MatDo's parser (German and English: dates, times, repetition, `#Projekt`, `/Abschnitt`, `@label`, `p1`–`p4`, `{Frist}`, the
-  keywords of the person): the parser is a **port** of MatDo's `Services/Parsing/QuickAddParser.cs` and `Services/Recurrence.cs`
-  (C#: `MatDo.Core/Parsing`, a copy – change both; Swift: `MatMobile/Apps/MatDo/.../Parsing`, a port tested with the same cases). A MatDo list
+  keywords of the person): the parser is MatDo's, the package **MatDo.Domain** (MatDo `src/MatDo.Domain`, NuGet from GitHub Packages; Swift: MatDo for
+  iOS has a port that passes MatDo.Domain's fixtures). A MatDo list
   asks its server (`POST tasks/quick`, `POST parse`), so the server's keywords and parser are the truth there.
 - Views like MatDo: **Eingang**, **Heute** (with overdue), **Demnächst** (next 14 days), **Projekte** with **Abschnitten** and **Unteraufgaben**,
   **Labels**, **Filter/Suche**, **Erledigt** (history of check-offs).
