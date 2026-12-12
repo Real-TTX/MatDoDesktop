@@ -42,11 +42,17 @@ internal sealed class FakeMatDo : HttpMessageHandler
     /// <summary>Every request as "METHOD path".</summary>
     public List<string> Requests { get; } = [];
 
+    /// <summary>The clientIds MatDo has seen (a task made with one; the same again gives the same task).</summary>
+    public IReadOnlyCollection<string> ClientIds => _clientIds.Keys;
+
     /// <summary>The bodies of the PATCH requests (what a change sent).</summary>
     public List<JsonObject> Patches { get; } = [];
 
     /// <summary>The network is away: every call fails as if the server could not be reached.</summary>
     public bool IsOffline { get; set; }
+
+    /// <summary>The network breaks after this many more calls (once): a move or a queue interrupted in the middle.</summary>
+    public int? FailAfterCalls { get; set; }
 
     /// <summary>An older MatDo without the app API (device/start answers 404).</summary>
     public bool WithoutAppApi { get; set; }
@@ -136,6 +142,46 @@ internal sealed class FakeMatDo : HttpMessageHandler
         }
     }
 
+    /// <summary>
+    /// MatCloud's import of a record of the general sync (MatDesign docs/PRODUCT-MODULES.md section 5): it gets MatDo's own id (its sections and comments
+    /// too); the caller gave its references MatDo's ids already. The inbox goes into MatDo's inbox. Returns the record as MatDo keeps it.
+    /// </summary>
+    public TaskProject Import(TaskProject project)
+    {
+        lock (_gate)
+        {
+            var sections = project.Sections.Select(section => section with { Id = NextId() }).ToList();
+            var imported = project.IsInbox
+                ? Projects[Inbox] with { Sections = [.. Projects[Inbox].Sections, .. sections] }
+                : project with { Id = NextId(), Sections = sections };
+            imported = imported with { Revision = ++_revision, UpdatedAt = DateTimeOffset.UtcNow };
+            Projects[imported.Id] = imported;
+            return imported;
+        }
+    }
+
+    /// <inheritdoc cref="Import(TaskProject)"/>
+    public TaskLabel Import(TaskLabel label)
+    {
+        lock (_gate)
+        {
+            var imported = label with { Id = (Labels.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Revision = ++_revision, UpdatedAt = DateTimeOffset.UtcNow };
+            Labels[imported.Id] = imported;
+            return imported;
+        }
+    }
+
+    /// <inheritdoc cref="Import(TaskProject)"/>
+    public TaskItem Import(TaskItem task)
+    {
+        lock (_gate)
+        {
+            var imported = Stamp(task with { Id = NextId(), Comments = [.. task.Comments.Select(comment => comment with { Id = NextId() })] });
+            Tasks[imported.Id] = imported;
+            return imported;
+        }
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (IsOffline)
@@ -149,18 +195,40 @@ internal sealed class FakeMatDo : HttpMessageHandler
             return Answer(HttpStatusCode.NotFound, new { error = "not_found" });
         }
 
-        path = path["/api/apps/v1/".Length..];
-        var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
+        return await AnswerAsync(request, path["/api/apps/v1/".Length..], signedIn: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// A call of the app API (<paramref name="path"/> after its base). <paramref name="signedIn"/>: the host checked the token itself (a MatCloud with MatDo's
+    /// module: its device token; there is no device sign-in there), else MatDo checks its own <c>mdo_…</c> tokens.
+    /// </summary>
+    public async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request, string path, bool? signedIn, CancellationToken cancellationToken)
+    {
+        if (IsOffline)
+        {
+            throw new HttpRequestException("Der Server ist nicht erreichbar (Test).");
+        }
+
+        if (FailAfterCalls is { } left)
+        {
+            FailAfterCalls = left > 0 ? left - 1 : null;
+            if (left == 0)
+            {
+                throw new HttpRequestException("Die Verbindung ist abgebrochen (Test).");
+            }
+        }
+
+        var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri!.Query);
         var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken)) as JsonObject;
         lock (_gate)
         {
             Requests.Add($"{request.Method} {path}");
-            if (path.StartsWith("device/", StringComparison.Ordinal))
+            if (signedIn is null && path.StartsWith("device/", StringComparison.Ordinal))
             {
                 return Device(path, body!);
             }
 
-            if (request.Headers.Authorization?.Parameter is not { } token || !_tokens.Contains(token))
+            if (signedIn == false || (signedIn is null && (request.Headers.Authorization?.Parameter is not { } token || !_tokens.Contains(token))))
             {
                 return Answer(HttpStatusCode.Unauthorized, new { error = "unauthorized", message = "Not signed in." });
             }

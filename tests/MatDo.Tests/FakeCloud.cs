@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using MatCloud.Contract;
+using MatDo.Core.Files;
 
 namespace MatDo.Tests;
 
@@ -31,6 +32,23 @@ internal sealed class FakeCloud : HttpMessageHandler
     public bool IsAppSwitchedOff { get; set; }
 
     public long Revision => _revision;
+
+    /// <summary>
+    /// The cloud has MatDo's module (MatDesign docs/PRODUCT-MODULES.md): MatDo's app API under <c>/api/v1/do</c> with the device tokens of this cloud (the
+    /// protocol header on every request); the first such request of the account moves its items of <c>projects</c>, <c>labels</c>, <c>tasks</c> and
+    /// <c>settings</c> into MatDo (<see cref="LegacyIds"/> keeps their old keys), and pushes into those collections answer 403 from then on.
+    /// Without it every <c>/api/v1/do</c> call answers 404 (an older MatCloud).
+    /// </summary>
+    public FakeMatDo? MatDo { get; set; }
+
+    /// <summary>The account's items were moved into MatDo (at its first request to <c>/api/v1/do</c>).</summary>
+    public bool IsImported { get; private set; }
+
+    /// <summary>What <c>GET /api/v1/do/legacy-ids</c> answers: (kind, old key, MatDo's id).</summary>
+    public List<(string Kind, string Old, string Id)> LegacyIds { get; } = [];
+
+    /// <summary>Every request to MatDo's module as "METHOD path" (after <c>/api/v1/do/</c>).</summary>
+    public List<string> ModuleRequests { get; } = [];
 
     /// <summary>The live items of a collection as the cloud has them.</summary>
     public List<SyncItemDto> Live(string collection)
@@ -163,6 +181,11 @@ internal sealed class FakeCloud : HttpMessageHandler
             }
         }
 
+        if (path.StartsWith(ModuleBase, StringComparison.Ordinal))
+        {
+            return await ModuleAsync(request, path[ModuleBase.Length..], cancellationToken);
+        }
+
         switch (path)
         {
             case CloudContract.Account:
@@ -194,6 +217,11 @@ internal sealed class FakeCloud : HttpMessageHandler
                     return Json(HttpStatusCode.BadRequest, problem);
                 }
 
+                if (IsImported && push.Items.Any(item => item.Collection != "libraries"))
+                {
+                    return Json(HttpStatusCode.Forbidden, new ApiError("Bitte die App aktualisieren: MatDo-Listen liegen jetzt in MatDo."));
+                }
+
                 lock (_gate)
                 {
                     var results = new List<SyncPushResult>();
@@ -222,6 +250,84 @@ internal sealed class FakeCloud : HttpMessageHandler
 
             default:
                 return Json(HttpStatusCode.NotFound, new ApiError("Nicht gefunden."));
+        }
+    }
+
+    private const string ModuleBase = "/api/v1/do/";
+
+    /// <summary>MatDo's module: 404 without it; the import at the first request; <c>legacy-ids</c> here, every other call MatDo's.</summary>
+    private async Task<HttpResponseMessage> ModuleAsync(HttpRequestMessage request, string path, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            ModuleRequests.Add($"{request.Method} {path}");
+        }
+
+        if (MatDo is not { } matDo)
+        {
+            return Json(HttpStatusCode.NotFound, new ApiError("Nicht gefunden."));
+        }
+
+        lock (_gate)
+        {
+            if (!IsImported)
+            {
+                Import(matDo);
+            }
+
+            if (path == "legacy-ids")
+            {
+                return Json(HttpStatusCode.OK, LegacyIds.Select(entry => new { kind = entry.Kind, old = entry.Old, id = entry.Id }).ToList());
+            }
+        }
+
+        return await matDo.AnswerAsync(request, path, signedIn: true, cancellationToken);
+    }
+
+    /// <summary>The move of the account's items into MatDo (PRODUCT-MODULES.md section 5): new ids, references mapped, the old keys kept; tombstones stay.</summary>
+    private void Import(FakeMatDo matDo)
+    {
+        IsImported = true;
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? Map(string kind, string? old) => old is not null && ids.TryGetValue($"{kind}/{old}", out var id) ? id : null;
+        void Remember(string kind, string old, string id)
+        {
+            ids[$"{kind}/{old}"] = id;
+            LegacyIds.Add((kind, old, id));
+        }
+
+        foreach (var item in Live("projects"))
+        {
+            var project = LibraryFiles.FromJson<TaskProject>(item.Data!)!;
+            var imported = matDo.Import(project);
+            Remember("project", item.Key, imported.Id);
+            foreach (var (section, position) in project.Sections.Select((section, position) => (section, position)))
+            {
+                Remember("section", section.Id, imported.Sections[imported.Sections.Count - project.Sections.Count + position].Id);
+            }
+        }
+
+        foreach (var item in Live("labels"))
+        {
+            Remember("label", item.Key, matDo.Import(LibraryFiles.FromJson<TaskLabel>(item.Data!)!).Id);
+        }
+
+        var tasks = Live("tasks").Select(item => LibraryFiles.FromJson<TaskItem>(item.Data!)!).ToList();
+        while (tasks.Count > 0)
+        {
+            var ready = tasks.Where(task => task.ParentId is null || tasks.All(other => other.Id != task.ParentId)).ToList();
+            foreach (var task in ready.Count > 0 ? ready : [tasks[0]])
+            {
+                tasks.Remove(task);
+                var imported = matDo.Import(task with
+                {
+                    ProjectId = Map("project", task.ProjectId) ?? matDo.Inbox,
+                    SectionId = Map("section", task.SectionId),
+                    ParentId = Map("task", task.ParentId),
+                    Labels = [.. task.Labels.Select(label => Map("label", label)).OfType<string>()],
+                });
+                Remember("task", task.Id, imported.Id);
+            }
         }
     }
 
