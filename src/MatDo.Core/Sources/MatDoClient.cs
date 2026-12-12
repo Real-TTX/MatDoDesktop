@@ -93,14 +93,44 @@ internal sealed record MatDoParse
 
 internal sealed record MatDoMark(int Start, int Length, string Kind);
 
-/// <summary>An error of MatDo's API (<c>{ "error", "message", "field" }</c>).</summary>
+/// <summary>
+/// An old key of a record MatCloud moved from its general sync into MatDo (<c>GET legacy-ids</c>): <c>kind</c> = <c>project</c>, <c>section</c>,
+/// <c>label</c> or <c>task</c>, <c>old</c> = the key of the general sync, <c>id</c> = MatDo's id as a string.
+/// </summary>
+public sealed record MatDoLegacyId(string Kind, string Old, string Id);
+
+/// <summary>
+/// An error of MatDo's API (<c>{ "error", "message", "field" }</c>); MatCloud's own guard in front of MatDo's module answers <c>{ "message", "field" }</c>
+/// (German) without <c>error</c>.
+/// </summary>
 internal sealed record MatDoError(string? Error, string? Message, string? Field);
+
+/// <summary>
+/// Where MatDo's app API answers and how a request is signed: a MatDo server (<c>/api/apps/v1</c>, its own device token <c>mdo_…</c>) or a MatCloud with
+/// MatDo's module (<c>/api/v1/do</c>, the device token this computer has for MatCloud's app <c>do</c> and the header <c>X-MatCloud-Protocol: 1</c> on every
+/// request; the sign-in is MatCloud's, there is no <c>device/start</c>).
+/// </summary>
+internal sealed record MatDoEndpoint(string ServerUrl, string? Token, string BasePath, IReadOnlyDictionary<string, string> Headers, bool IsMatCloud)
+{
+    /// <summary>A MatDo server with the token of its own sign-in.</summary>
+    public static MatDoEndpoint Server(string serverUrl, string? token) =>
+        new(serverUrl, token, MatDoClient.BasePath, new Dictionary<string, string>(), IsMatCloud: false);
+
+    /// <summary>A MatCloud with MatDo's module, with the device token of the cloud connection.</summary>
+    public static MatDoEndpoint MatCloud(string cloudUrl, string? token) => new(cloudUrl, token, MatDoClient.CloudBasePath,
+        new Dictionary<string, string> { [global::MatCloud.Contract.CloudContract.ProtocolHeader] = global::MatCloud.Contract.CloudContract.ProtocolVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+        IsMatCloud: true);
+
+    /// <summary>What a list says when the token is no longer known (401).</summary>
+    public string SignedOutMessage => IsMatCloud ? MatDoClient.CloudSignedOutMessage : MatDoClient.SignedOutMessage;
+}
 
 /// <summary>MatDo does not know the record, or the person may not see it (404).</summary>
 internal sealed class MatDoNotFoundException() : Exception("not found");
 
 /// <summary>
-/// The HTTP client of MatDo's API for apps (<c>/api/apps/v1</c>, docs/MATDO-API.md) with the token of this computer. The bodies are MatDo's format
+/// The HTTP client of MatDo's API for apps (<c>/api/apps/v1</c>, docs/MATDO-API.md) with the token of this computer – or of the same API on a MatCloud with
+/// MatDo's module (<see cref="MatDoEndpoint.MatCloud"/>: <c>/api/v1/do</c>, the cloud's device token, its protocol header). The bodies are MatDo's format
 /// (<see cref="LibraryFiles.Options"/>). An unreachable server is a <see cref="StorageException"/> (<see cref="StorageErrorKind.Unreachable"/>), a token MatDo
 /// does not know (401) one of <see cref="StorageErrorKind.Authentication"/>; what MatDo refuses is a <see cref="BusinessException"/> at its field.
 /// </summary>
@@ -108,31 +138,48 @@ internal sealed class MatDoClient : IDisposable
 {
     public const string BasePath = "/api/apps/v1";
 
+    /// <summary>MatDo's app API on a MatCloud with MatDo's module (the same calls, bodies and change feed).</summary>
+    public const string CloudBasePath = "/api/v1/do";
+
     /// <summary>The name of this app in MatDo's list of connected apps.</summary>
     public const string ClientId = "thixdo"; // the id the servers know this app by (MatPhoto, MatPaper, MatDo, MatBill, MatGate/MatDesk register it): it stays
 
     private readonly HttpClient _http;
+    private readonly MatDoEndpoint _endpoint;
 
-    private MatDoClient(HttpClient http) => _http = http;
+    private MatDoClient(HttpClient http, MatDoEndpoint endpoint)
+    {
+        _http = http;
+        _endpoint = endpoint;
+    }
 
     /// <summary>Lets the tests answer in place of a server.</summary>
     internal static Func<HttpMessageHandler>? HandlerForTests { get; set; }
 
-    public static MatDoClient Create(string serverUrl, string? token, TimeSpan? timeout = null)
+    public static MatDoClient Create(string serverUrl, string? token, TimeSpan? timeout = null) => Create(MatDoEndpoint.Server(serverUrl, token), timeout);
+
+    public static MatDoClient Create(MatDoEndpoint endpoint, TimeSpan? timeout = null)
     {
-        var http = new HttpClient(HandlerForTests?.Invoke() ?? new HttpClientHandler(), disposeHandler: true)
+        var handler = endpoint.IsMatCloud ? CloudClient.HandlerForTests?.Invoke() : HandlerForTests?.Invoke();
+        var http = new HttpClient(handler ?? new HttpClientHandler(), disposeHandler: true)
         {
-            BaseAddress = new Uri(serverUrl.TrimEnd('/') + BasePath + "/"),
+            BaseAddress = new Uri(endpoint.ServerUrl.TrimEnd('/') + endpoint.BasePath + "/"),
             Timeout = timeout ?? TimeSpan.FromSeconds(30),
         };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"MatDo/{AppInfo.BuildNumber}");
-        if (!string.IsNullOrEmpty(token))
+        if (!string.IsNullOrEmpty(endpoint.Token))
         {
-            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.Token);
         }
 
-        return new MatDoClient(http);
+        foreach (var (name, value) in endpoint.Headers)
+        {
+            http.DefaultRequestHeaders.Add(name, value);
+        }
+
+        return new MatDoClient(http, endpoint);
     }
+
 
     // ---- Sign-in -----------------------------------------------------------------------------------------------------
 
@@ -192,6 +239,10 @@ internal sealed class MatDoClient : IDisposable
     // ---- Calls -------------------------------------------------------------------------------------------------------
 
     public Task<MatDoMe> MeAsync(CancellationToken cancellationToken) => SendAsync<MatDoMe>(HttpMethod.Get, "me", null, cancellationToken);
+
+    /// <summary>The old keys of the records MatCloud moved from its general sync into MatDo (empty when nothing moved, and after 90 days).</summary>
+    public Task<List<MatDoLegacyId>> LegacyIdsAsync(CancellationToken cancellationToken) =>
+        SendAsync<List<MatDoLegacyId>>(HttpMethod.Get, "legacy-ids", null, cancellationToken);
 
     public Task<MatDoChanges> ChangesAsync(string? cursor, CancellationToken cancellationToken) =>
         SendAsync<MatDoChanges>(HttpMethod.Get, string.IsNullOrEmpty(cursor) ? "changes" : $"changes?since={Uri.EscapeDataString(cursor)}", null, cancellationToken);
@@ -255,7 +306,7 @@ internal sealed class MatDoClient : IDisposable
         {
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
-                throw new StorageException(StorageErrorKind.Authentication, SignedOutMessage);
+                throw new StorageException(StorageErrorKind.Authentication, _endpoint.SignedOutMessage);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -284,6 +335,8 @@ internal sealed class MatDoClient : IDisposable
     public void Dispose() => _http.Dispose();
 
     public const string SignedOutMessage = "MatDo kennt dieses Gerät nicht mehr (abgemeldet oder getrennt). Melde die Liste unter „Listen“ wieder an.";
+
+    public const string CloudSignedOutMessage = "Die ThixCloud kennt dieses Gerät nicht mehr (abgemeldet oder entfernt). Melde MatDo unter Einstellungen › ThixCloud wieder an.";
 
     private static HttpRequestMessage Request(HttpMethod method, string path, string? json)
     {
@@ -345,7 +398,7 @@ internal sealed class MatDoClient : IDisposable
             throw response.StatusCode switch
             {
                 HttpStatusCode.NotFound => new MatDoNotFoundException(),
-                HttpStatusCode.Unauthorized => new StorageException(StorageErrorKind.Authentication, SignedOutMessage),
+                HttpStatusCode.Unauthorized => new StorageException(StorageErrorKind.Authentication, _endpoint.SignedOutMessage),
                 HttpStatusCode.Forbidden => new BusinessException(error?.Error == "forbidden" || string.IsNullOrWhiteSpace(error?.Message) ? "Das darf in MatDo nur, wer das Team-Projekt verwaltet." : error!.Message!),
                 HttpStatusCode.TooManyRequests => new StorageException(StorageErrorKind.Unreachable, "MatDo bremst: zu viele Anfragen. Gleich noch einmal."),
                 >= HttpStatusCode.InternalServerError => new StorageException(StorageErrorKind.Unreachable, $"MatDo hat einen Fehler ({(int)response.StatusCode})."),
@@ -393,6 +446,7 @@ internal sealed class MatDoClient : IDisposable
         "inbox" => "Den Eingang kann man nicht umbenennen, verschieben, archivieren oder löschen.",
         "cannot_reopen" => "Das lässt sich nicht mehr zurücknehmen – die Aufgabe wurde seitdem verschoben.",
         "invalid_body" => "Der MatDo-Server hat die Anfrage nicht verstanden (ist diese App zu alt?).",
+        null when !string.IsNullOrWhiteSpace(error?.Message) => error!.Message!, // MatCloud's guard: { message, field }
         null => "MatDo hat das abgelehnt.",
         _ when !string.IsNullOrWhiteSpace(error.Message) => error.Message!,
         _ => $"MatDo hat das abgelehnt ({error.Error}).",
