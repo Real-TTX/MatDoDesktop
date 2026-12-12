@@ -75,7 +75,7 @@ Alles im Detail: [docs/FORMAT.md](docs/FORMAT.md). Das Konzept: [docs/CONCEPT.md
 - **Windows**: `MatDoSetup.exe` aus den [Releases](https://github.com/Real-TTX/MatDoDesktop/releases) – das Programm ist sein eigenes
   Setup (Installieren, Aktualisieren, Entfernen), pro Benutzer, ohne Administratorrechte.
 - **macOS**: `MatDo-macOS-arm64.dmg` (Apple Silicon) oder `-x64.dmg` (Intel) – MatDo in „Programme“ ziehen.
-- Auch über den **ThixLauncher**.
+- Auch über den **MatLauncher**.
 
 Kanäle: **Release** (`main`, `0.1.<Build>-<Datum>`), **Nightly** (`dev`, `nightly-<Build>-<Datum>`); lokale Builds heißen `local-<Datum>`.
 
