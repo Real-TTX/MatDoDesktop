@@ -14,7 +14,7 @@ name: desktop
 #   dev  (push or manual run) : rolling pre-release "nightly-channel" (OTA feed of nightly builds)
 # The update manifest matdo-update.json (UpdateService, ThixLauncher: catalog entry "matdo") names MatDoSetup.exe for
 # win-x64 and MatDo-macOS-<arch>.zip for osx-<arch>, plus the install options ("installer", src/MatDo.Core/installer.json).
-# The cloud is ThixCloud (MatCloud, its own repository); src/MatDo.Core/MatCloud is the copy of its contract.
+# The cloud is MatCloud (its own repository); src/MatDo.Core/MatCloud is the copy of its contract.
 
 on:
   push:

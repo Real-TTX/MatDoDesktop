@@ -37,7 +37,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="MatDo Desktop ist MatDo für Windows und macOS: Schnelleingabe in einer Zeile („Rasen mähen morgen 17 Uhr #Haus @draußen p2“), Eingang, Heute, Demnächst, Projekte mit Abschnitten und Unteraufgaben, Labels, wiederkehrende Aufgaben, Erinnerungen – ohne Datenbank, die nur ein Computer lesen kann: Jede Aufgabe ist eine lesbare JSON-Datei. Eine Liste kann ein Ordner auf diesem Computer sein, eine Freigabe auf der NAS (mehrere Computer sehen dieselbe Liste), die ThixCloud-Liste deines Kontos oder ein MatDo-Server." />
+                       Text="MatDo Desktop ist MatDo für Windows und macOS: Schnelleingabe in einer Zeile („Rasen mähen morgen 17 Uhr #Haus @draußen p2“), Eingang, Heute, Demnächst, Projekte mit Abschnitten und Unteraufgaben, Labels, wiederkehrende Aufgaben, Erinnerungen – ohne Datenbank, die nur ein Computer lesen kann: Jede Aufgabe ist eine lesbare JSON-Datei. Eine Liste kann ein Ordner auf diesem Computer sein, eine Freigabe auf der NAS (mehrere Computer sehen dieselbe Liste), die MatCloud-Liste deines Kontos oder ein MatDo-Server." />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
               <TextBlock Text="Kanal" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />

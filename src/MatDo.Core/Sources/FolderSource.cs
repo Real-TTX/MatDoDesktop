@@ -9,7 +9,7 @@ using MatDo.Core.Platform;
 namespace MatDo.Core.Sources;
 
 /// <summary>
-/// A list in a folder: of this computer, of a drive, of a NAS share (connected by MatDo with its own sign-in), or the local copy of the ThixCloud list.
+/// A list in a folder: of this computer, of a drive, of a NAS share (connected by MatDo with its own sign-in), or the local copy of the MatCloud list.
 /// Every record is a JSON file named after what it is (<see cref="LibraryLayout"/>), written atomically; every change goes into the journal of THIS computer.
 /// Several computers open the same share at once – nobody locks anything: a save that started from an older revision of the file merges per field with it
 /// (docs/CONCEPT.md › Conflicts). A file moves when the name, the project or the completion of its record changes.

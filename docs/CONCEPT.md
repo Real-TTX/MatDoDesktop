@@ -11,10 +11,10 @@ and a list lives where the person wants it.
 |---|---|---|---|
 | **Ordner** | a folder of readable JSON files on this computer ([FORMAT.md](FORMAT.md)) | yes | – |
 | **NAS** (SMB) | the same folder on a share; several computers at once, no database on the share | yes | – |
-| **ThixCloud** | MatCloud's general sync, app id `do`: every record one item ([FORMAT.md › Cloud](FORMAT.md#thixcloud)); on the desktop a local folder in the format that the cloud keeps the same on every device | yes | yes |
+| **MatCloud** | its general sync, app id `do`: every record one item ([FORMAT.md › Cloud](FORMAT.md#matcloud)); on the desktop a local folder in the format that the cloud keeps the same on every device | yes | yes |
 | **MatDo** | a self-hosted MatDo server through its app API `/api/apps/v1` ([MATDO-API.md](MATDO-API.md)); sign-in in the browser, no key copied by hand | yes | yes |
 
-A person can have several lists (e.g. "Privat" in ThixCloud, "Firma" on a MatDo server) and switches between them in the title bar (desktop) or in the
+A person can have several lists (e.g. "Privat" in MatCloud, "Firma" on a MatDo server) and switches between them in the title bar (desktop) or in the
 list switcher (iOS). **Ids** are strings: a GUID in folder and cloud lists, MatDo's number as text in a MatDo list.
 
 ## What the apps do (v1)

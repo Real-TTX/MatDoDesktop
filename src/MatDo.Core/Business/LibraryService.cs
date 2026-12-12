@@ -49,7 +49,7 @@ public sealed record LibraryInput
 /// <summary>
 /// The lists of this computer and the one that is open. Opening a list connects to its place, brings the index up to date (scan) and then looks for changes
 /// of other computers every few seconds (<see cref="AppSettings.WatchIntervalSeconds"/>; a MatDo list: its change feed every 30 s and at once on its events)
-/// and scans the whole list again every two minutes. The definitions travel through the ThixCloud (without passwords and tokens).
+/// and scans the whole list again every two minutes. The definitions travel through the MatCloud (without passwords and tokens).
 /// </summary>
 public static class LibraryService
 {
@@ -169,19 +169,19 @@ public static class LibraryService
                 AccessPolicy.EnsureCloudAllowed();
                 if (!CloudSyncService.IsConnected)
                 {
-                    throw new BusinessException("Verbinde MatDo zuerst mit der ThixCloud (Einstellungen › ThixCloud).", nameof(LibraryInput.Kind));
+                    throw new BusinessException("Verbinde MatDo zuerst mit der MatCloud (Einstellungen › MatCloud).", nameof(LibraryInput.Kind));
                 }
 
                 if (existing is null && List().Any(library => library.Kind == LibraryKind.Cloud))
                 {
-                    throw new BusinessException("Ein Konto hat eine ThixCloud-Liste – sie ist schon da.", nameof(LibraryInput.Kind));
+                    throw new BusinessException("Ein Konto hat eine MatCloud-Liste – sie ist schon da.", nameof(LibraryInput.Kind));
                 }
 
                 folder = folder.Length == 0 ? existing?.FolderPath ?? DefaultCloudFolder(name) : folder;
                 if (existing is not null && !string.Equals(Path.GetFullPath(folder), Path.GetFullPath(existing.FolderPath), StringComparison.OrdinalIgnoreCase))
                 {
                     // the cloud knows which files this computer sent from that folder: another folder would look like everything deleted
-                    throw new BusinessException("Der Ordner der ThixCloud-Liste lässt sich nicht ändern. Entferne die Liste auf diesem Computer und lege sie mit dem neuen Ordner wieder an.", nameof(LibraryInput.FolderPath));
+                    throw new BusinessException("Der Ordner der MatCloud-Liste lässt sich nicht ändern. Entferne die Liste auf diesem Computer und lege sie mit dem neuen Ordner wieder an.", nameof(LibraryInput.FolderPath));
                 }
                 if (!Path.IsPathFullyQualified(folder))
                 {
@@ -617,7 +617,7 @@ public static class LibraryService
     }
 
     /// <summary>
-    /// The ThixCloud list of the account on this computer: made when this computer connects to the cloud (an account has one; its records come from the
+    /// The MatCloud list of the account on this computer: made when this computer connects to the cloud (an account has one; its records come from the
     /// cloud into the folder <see cref="DefaultCloudFolder"/>).
     /// </summary>
     internal static void EnsureCloudList()
@@ -631,7 +631,7 @@ public static class LibraryService
         AppStore.SaveLibrary(new Library
         {
             Id = Guid.NewGuid(),
-            Name = "ThixCloud",
+            Name = "MatCloud",
             Kind = LibraryKind.Cloud,
             FolderPath = DefaultCloudFolder("ThixCloud"),
             CreateDate = now,

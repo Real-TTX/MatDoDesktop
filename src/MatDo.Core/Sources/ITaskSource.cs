@@ -42,7 +42,7 @@ public sealed record QuickAddPreview
 }
 
 /// <summary>
-/// Where the records of a list live and how MatDo reaches them: a folder (this computer, a drive, a NAS share, the local copy of the ThixCloud list) or a
+/// Where the records of a list live and how MatDo reaches them: a folder (this computer, a drive, a NAS share, the local copy of the MatCloud list) or a
 /// MatDo server. The business layer talks only to this; it checks every rule before, the source keeps what it was given (a MatDo server checks again and
 /// follows its own rules of checking off).
 /// </summary>

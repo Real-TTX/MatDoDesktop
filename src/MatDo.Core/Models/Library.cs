@@ -13,7 +13,7 @@ public enum LibraryKind
     MatDo = 2,
 
     /// <summary>
-    /// The ThixCloud list of the account: a folder on this computer in the format that the cloud keeps the same on every device, record by record
+    /// The MatCloud list of the account: a folder on this computer in the format that the cloud keeps the same on every device, record by record
     /// (CloudRecordMirror). One works locally (also offline). An account has one.
     /// </summary>
     Cloud = 3,
@@ -21,7 +21,7 @@ public enum LibraryKind
 
 /// <summary>
 /// A list (a library of tasks): the place where the projects, labels and tasks of a person live – a folder of readable JSON files with the list's own
-/// data in <c>.thixdo/</c> (docs/FORMAT.md), the ThixCloud or a MatDo server. The definition travels through the ThixCloud (without a password or token,
+/// data in <c>.thixdo/</c> (docs/FORMAT.md), the MatCloud or a MatDo server. The definition travels through the MatCloud (without a password or token,
 /// which stay protected on each computer).
 /// </summary>
 public sealed record Library
