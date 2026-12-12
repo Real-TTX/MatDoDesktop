@@ -103,20 +103,53 @@ field (CONCEPT.md › Conflicts) and writes the merged record with the next revi
 
 ## ThixCloud
 
-App id **`do`** in MatCloud's general sync (contract 1.26.0). The account has **one** ThixCloud list.
+App id **`do`** of MatCloud. The account has **one** ThixCloud list. What it is depends on the MatCloud (MatDesign `docs/PRODUCT-MODULES.md` sections 4
+and 5); a client finds out with `GET <cloud>/api/v1/do/me`:
+
+- **A MatCloud with MatDo's module** (`me` answers 200): the ThixCloud list **is a MatDo list** on that MatCloud – MatDo's app API at
+  `<cloud>/api/v1/do` with the device token of the cloud connection ([MATDO-API.md › On a MatCloud](MATDO-API.md#on-a-matcloud-the-thixcloud-list)).
+  The records are those of a MatDo list (MatDo's ids as strings, MatDo's inbox, the keywords from `me`, teams, assignees, the Putzplan); nothing of the
+  list travels in the general sync any more.
+- **An older MatCloud** (`me` answers 404): the list is mirrored record by record through the general sync, as below. The clients keep this path
+  until their MatCloud has the module (they are released before the servers switch).
+
+The general sync of app `do` (contract 1.26.0):
 
 | Collection | Key | Data |
 |---|---|---|
-| `projects` | project id | the project JSON (above) |
-| `labels` | label id | the label JSON |
-| `tasks` | task id | the task JSON |
-| `settings` | `settings` | the settings JSON |
-| `libraries` | list id | the other lists of the person (folder, NAS, MatDo) – name, kind, path or server – **never a password or token**, so another computer can offer them |
+| `libraries` | list id | the other lists of the person (folder, NAS, MatDo) – name, kind, path or server – **never a password or token**, so another computer can offer them. Always through the general sync, also on a MatCloud with MatDo's module (there it is the only collection) |
+| `projects` | project id | the project JSON (above) – only on an older MatCloud |
+| `labels` | label id | the label JSON – only on an older MatCloud |
+| `tasks` | task id | the task JSON – only on an older MatCloud |
+| `settings` | `settings` | the settings JSON – only on an older MatCloud |
 
-`UpdatedAt` of the item = `updatedAt` of the record; a delete is the tombstone of the item (MatCloud keeps it). The cloud's rule is last writer wins
-per item; a push that lost gets the item that won (`Current`) – the client merges per field against its base and pushes the merged record again.
-The desktop keeps the cloud list as a **local folder in the format above** and mirrors it record by record (state in `mirror.json` beside its index,
-never in the list): a folder without `.thixdo/library.json` sends nothing (above all no deletions). iOS keeps the items in its own store.
+The ThixCloud list itself never travels in `libraries`. `UpdatedAt` of the item = `updatedAt` of the record; a delete is the tombstone of the item
+(MatCloud keeps it). The cloud's rule is last writer wins per item; a push that lost gets the item that won (`Current`) – the client merges per field
+against its base and pushes the merged record again. On an older MatCloud the desktop keeps the cloud list as a **local folder in the format above**
+and mirrors it record by record (state in `mirror.json` beside its index, never in the list): a folder without `.thixdo/library.json` sends nothing
+(above all no deletions). iOS keeps the items in its own store. A MatCloud with MatDo's module refuses pushes into `projects`, `labels`, `tasks` and
+`settings` (403, „Bitte die App aktualisieren“).
+
+### The move into MatDo (once per device)
+
+When a MatCloud takes MatDo's module, it moves each account's items of `projects`, `labels`, `tasks` and `settings` into MatDo at the account's first
+request to `/api/v1/do` and keeps their old keys for 90 days (`GET legacy-ids`). The desktop asks `me` at the first round of the cloud sync after the
+start and then every 15 minutes while it answers 404 (at once when a push of a record is refused with 403). On 200 it moves its copy once:
+
+1. The cloud list is closed while it moves. What this computer changed, made or deleted in the folder and had not pushed (compared with the bases in
+   `mirror.json`) is replayed through MatDo's API after `me` and `legacy-ids`: the old keys (project, section, label, task; `inbox` = MatDo's inbox)
+   become MatDo's ids; a change is a `PATCH` with only the changed fields (a check-off, a reopen, a comment and a section with their own calls); a task
+   made here and never pushed is a `POST tasks` with a `clientId` derived from the list and its old id (a retry gives the same task); a project or
+   label made here is taken over when MatDo has one of that name, else made; a deletion is a `DELETE`. The steps done are kept in `move.json` beside
+   the index, so an interrupted move goes on where it stopped without doing anything twice. Changed keywords are not replayed (MatDo's keywords count
+   from now on); a record MatDo refuses is logged.
+2. The list keeps its id, its name and its place in the menu and becomes a MatDo list on the MatCloud (on this computer: `Library.ServerUrl` = the
+   MatCloud, no folder). Everything else comes from MatDo's change feed (full at the first open). `matcloud.json` beside the index notes when, where and
+   what was replayed or refused.
+3. The old folder is renamed to `<name> (Sicherung <yyyy-MM-dd>)` beside it (where the system refuses the rename it stays where it is) and is never
+   read or written again: a readable backup – also of a record MatDo refused and of the keywords. The person may delete it.
+
+Signing in at another MatCloud or with another account makes the list a mirrored one again in a new folder (that MatCloud is asked next).
 
 ## Versions
 

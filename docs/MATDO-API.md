@@ -71,3 +71,28 @@ project's sections the project's. `updatedBy` is the display name of the person 
 named in the person's language ("Eingang" / "Inbox"). A task's `labels` are the person's own labels only.
 
 A client syncs at the start, every 30 s while it is open (or at once on an `events` message), and after each of its own changes.
+
+## On a MatCloud: the ThixCloud list
+
+A MatCloud with MatDo's module (MatDesign `docs/PRODUCT-MODULES.md` section 4; MatDo `docs/APP-API.md`) serves the **same API** for the account's
+ThixCloud list – the same calls, bodies, errors and change feed, `events` (SSE), `tasks/quick`, `parse` and teams included. Only the access differs:
+
+| | MatDo server | MatCloud with MatDo's module |
+|---|---|---|
+| Base | `<MatDo>/api/apps/v1` | `<cloud>/api/v1/do` |
+| Token | the device token of MatDo's sign-in in the browser (`mdo_…`) | the device token this computer already has for MatCloud's app `do` (the ThixCloud connection, the same `CloudClient` uses) |
+| Headers | `Authorization: Bearer …` | `Authorization: Bearer …` and **`X-MatCloud-Protocol: 1`** on every request (MatCloud's device routes refuse a request without it) |
+| Sign-in | `device/start`, `device/poll` | none here: the sign-in is MatCloud's (Einstellungen › ThixCloud) |
+| 401 | the list is signed out | the device token is no longer valid: the **cloud connection** is signed out |
+| 403 | a team project the person may not manage | also: the app `do` is switched off for the account |
+| Errors | `{ "error", "message", "field"? }` | MatDo's endpoints the same; MatCloud's own guard in front of them `{ "message", "field"? }` (German) – the client reads both |
+
+`GET me` tells whether the module is there: **200** with MatDo's `me`, **404** on a MatCloud without it (the list stays mirrored through the general
+sync, [FORMAT.md › ThixCloud](FORMAT.md#thixcloud)). One more call exists for the move of the list:
+
+| Call | Answer |
+|---|---|
+| `GET legacy-ids` | `[ { "kind": "project" \| "section" \| "label" \| "task", "old": "<key of the general sync>", "id": "<MatDo's id>" } ]` – the old keys of the records MatCloud moved from its general sync into MatDo; empty when nothing moved, and after 90 days |
+
+MatCloud moves an account's items at the account's first request to `/api/v1/do/…`, so a client calls `me` first, then `legacy-ids`. MatDo's web
+pages of the list are `<cloud>/Do/` („In MatDo öffnen“). In code: `MatDoEndpoint.MatCloud` (`MatDoClient`, `MatDoSource`), `CloudListMove`.

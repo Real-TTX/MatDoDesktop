@@ -13,8 +13,9 @@ public enum LibraryKind
     MatDo = 2,
 
     /// <summary>
-    /// The ThixCloud list of the account: a folder on this computer in the format that the cloud keeps the same on every device, record by record
-    /// (CloudRecordMirror). One works locally (also offline). An account has one.
+    /// The ThixCloud list of the account (an account has one). On a MatCloud with MatDo's module it is a MatDo list there (<see cref="Library.IsOnMatCloud"/>:
+    /// MatDo's app API at <c>&lt;cloud&gt;/api/v1/do</c> with the device token of the cloud); on an older MatCloud a folder on this computer in the format
+    /// that the general sync keeps the same on every device, record by record (CloudRecordMirror). docs/FORMAT.md › ThixCloud.
     /// </summary>
     Cloud = 3,
 }
@@ -41,10 +42,10 @@ public sealed record Library
     /// <summary><see cref="LibraryKind.NetworkShare"/>: the user name of the share (empty: as guest or with the sign-in of the system).</summary>
     public string UserName { get; init; } = "";
 
-    /// <summary><see cref="LibraryKind.MatDo"/>: the address of the MatDo server.</summary>
+    /// <summary><see cref="LibraryKind.MatDo"/>: the address of the MatDo server; <see cref="LibraryKind.Cloud"/>: the MatCloud once the list is MatDo's there.</summary>
     public string ServerUrl { get; init; } = "";
 
-    /// <summary><see cref="LibraryKind.MatDo"/>: the account that signed this computer in (shown, not secret).</summary>
+    /// <summary><see cref="LibraryKind.MatDo"/> and a cloud list on MatCloud: the account that signed this computer in (shown, not secret).</summary>
     public string AccountName { get; init; } = "";
 
     /// <summary>A password or a token is kept for it on this computer (never in the cloud).</summary>
@@ -54,9 +55,16 @@ public sealed record Library
 
     public DateTimeOffset UpdateDate { get; init; }
 
+    /// <summary>
+    /// The ThixCloud list is a MatDo list on the MatCloud (its module answered <c>GET /api/v1/do/me</c> and this computer moved its copy there once):
+    /// no folder, no mirror – MatDo's app API at <see cref="ServerUrl"/>.
+    /// </summary>
+    public bool IsOnMatCloud => Kind == LibraryKind.Cloud && ServerUrl.Length > 0;
+
     /// <summary>The place in words (the folder, the share, the server).</summary>
     public string Address => Kind switch
     {
+        LibraryKind.Cloud when IsOnMatCloud => ServerUrl,
         LibraryKind.Folder or LibraryKind.Cloud => FolderPath,
         LibraryKind.NetworkShare => ShareAddress,
         _ => ServerUrl,
