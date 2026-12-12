@@ -68,7 +68,7 @@
     project here; raise it to take a new MatDo.Domain. Its namespaces are global in every project.
   -->
   <PropertyGroup>
-    <MatDoDomainVersion>1.1.0</MatDoDomainVersion>
+    <MatDoDomainVersion>1.2.0</MatDoDomainVersion>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="MatDo.Domain.Parsing" />
