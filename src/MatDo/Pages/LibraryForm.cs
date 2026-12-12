@@ -24,7 +24,7 @@ public sealed class LibraryForm : UserControl
     private readonly TabItem _connectionTab = new() { Header = "Verbindung" };
     private readonly TextBox _name = new();
     private readonly ChoiceCards _kind = new("Art", [
-        new CardChoice("cloud", "cloud", "ThixCloud", "Die Liste deines ThixCloud-Kontos (eine je Konto): auf all deinen Geräten gleich – auch offline."),
+        new CardChoice("cloud", "cloud", "MatCloud", "Die Liste deines MatCloud-Kontos (eine je Konto): auf all deinen Geräten gleich – auch offline."),
         new CardChoice("folder", "hard-drive", "Ordner", "Ein Ordner auf diesem Computer oder einem Laufwerk, nur hier."),
         new CardChoice("share", "network", "Netzwerkfreigabe", "Eine Freigabe auf der NAS (SMB) – mehrere Computer öffnen sie zugleich."),
         new CardChoice("matdo", "server", "MatDo", "Die Aufgaben deines MatDo-Servers – auch Team-Projekte. MatDo Desktop arbeitet über dessen API."),
@@ -184,7 +184,7 @@ public sealed class LibraryForm : UserControl
     {
         LibraryKind.NetworkShare => "Netzwerkfreigabe",
         LibraryKind.MatDo => "MatDo",
-        LibraryKind.Cloud => "ThixCloud",
+        LibraryKind.Cloud => "MatCloud",
         _ => "Ordner",
     };
 
@@ -248,11 +248,11 @@ public sealed class LibraryForm : UserControl
         _sharePart.IsVisible = Kind == LibraryKind.NetworkShare;
         _matDoPart.IsVisible = Kind == LibraryKind.MatDo;
         _folderField.Hint = Kind == LibraryKind.Cloud
-            ? "Leer: Dokumente/MatDo/<Name>. Hier liegt die lesbare Kopie; die ThixCloud gleicht sie mit deinen anderen Geräten ab."
+            ? "Leer: Dokumente/MatDo/<Name>. Hier liegt die lesbare Kopie; die MatCloud gleicht sie mit deinen anderen Geräten ab."
             : "Hier legt MatDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.";
         if (Kind == LibraryKind.Cloud && !CloudSyncService.IsConnected)
         {
-            _frame.Message.Show("Für eine ThixCloud-Liste verbinde MatDo zuerst mit der ThixCloud (Einstellungen › ThixCloud).", InfoSeverity.Warning);
+            _frame.Message.Show("Für eine MatCloud-Liste verbinde MatDo zuerst mit der MatCloud (Einstellungen › MatCloud).", InfoSeverity.Warning);
         }
         else if (Kind == LibraryKind.MatDo && !AccessPolicy.IsLibraryKindAllowed(LibraryKind.MatDo))
         {

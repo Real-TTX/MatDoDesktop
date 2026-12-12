@@ -3,7 +3,7 @@
              xmlns:mat="using:MatDesktop"
              xmlns:controls="using:MatDo.Controls"
              x:Class="MatDo.Pages.SettingsPage">
-  <!-- Settings in tabs: Allgemein | Aufgaben | ThixCloud | Updates | Erweitert. A switch applies at once (like macOS),
+  <!-- Settings in tabs: Allgemein | Aufgaben | MatCloud | Updates | Erweitert. A switch applies at once (like macOS),
        the KI tab is a form (address, models, key) with Speichern. -->
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -62,10 +62,10 @@
           </TabItem>
 
           <!-- ===== Cloud ===== -->
-          <TabItem x:Name="CloudTabItem" Header="ThixCloud">
+          <TabItem x:Name="CloudTabItem" Header="MatCloud">
             <StackPanel>
               <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,16"
-                         Text="Mit der ThixCloud (MatCloud) hat jeder deiner Computer dieselben Listen (ohne Passwörter und Zugänge). Dazu kommt die ThixCloud-Liste des Kontos: jedes Projekt, Label und jede Aufgabe auf allen Geräten. Ordner, Freigaben und MatDo bleiben, wo sie sind." />
+                         Text="Mit der MatCloud hat jeder deiner Computer dieselben Listen (ohne Passwörter und Zugänge). Dazu kommt die MatCloud-Liste des Kontos: jedes Projekt, Label und jede Aufgabe auf allen Geräten. Ordner, Freigaben und MatDo bleiben, wo sie sind." />
               <controls:InfoBar x:Name="CloudMessage" />
 
               <!-- Not connected: sign in, in the browser (every account, also MatIdentity) or with user name and password -->

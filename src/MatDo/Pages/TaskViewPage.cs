@@ -46,7 +46,7 @@ public sealed class TaskViewPage : UserControl
 
     public TaskViewPage()
     {
-        _noList = new EmptyState("database", "Noch keine Liste", "Lege eine Liste an – einen Ordner, eine Freigabe der NAS, die ThixCloud oder MatDo.", _newList);
+        _noList = new EmptyState("database", "Noch keine Liste", "Lege eine Liste an – einen Ordner, eine Freigabe der NAS, die MatCloud oder MatDo.", _newList);
         _newList.Click += (_, _) => Ui.MainOf(this)?.ShowLibraryForm(null);
         _quickAdd.Message = _frame.Message;
         _quickAdd.Added += (_, task) =>

@@ -76,7 +76,7 @@ internal static class MatDoSetup
         {
             MatSetupMode.Uninstall =>
             [
-                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Aufgaben bleiben, wo sie sind; die ThixCloud-Liste bleibt in der Cloud."),
+                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Aufgaben bleiben, wo sie sind; die MatCloud-Liste bleibt in der Cloud."),
             ],
             MatSetupMode.Update =>
             [
@@ -87,7 +87,7 @@ internal static class MatDoSetup
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    "MatDo hält deine Aufgaben – mit Schnelleingabe, Projekten, Labels und Erinnerungen – auf diesem Computer, in der ThixCloud, auf der NAS (mehrere Computer sehen dieselbe Liste) oder auf deinem MatDo-Server. Alles liegt als lesbare JSON-Dateien.",
+                    "MatDo hält deine Aufgaben – mit Schnelleingabe, Projekten, Labels und Erinnerungen – auf diesem Computer, in der MatCloud, auf der NAS (mehrere Computer sehen dieselbe Liste) oder auf deinem MatDo-Server. Alles liegt als lesbare JSON-Dateien.",
                     Note($"Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{programFolder}")),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],

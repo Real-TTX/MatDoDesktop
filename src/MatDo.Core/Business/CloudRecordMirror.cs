@@ -11,7 +11,7 @@ using MatDo.Core.Sources;
 namespace MatDo.Core.Business;
 
 /// <summary>
-/// The ThixCloud list (<see cref="LibraryKind.Cloud"/>) in MatCloud's general sync, record by record (docs/FORMAT.md › ThixCloud): collections
+/// The MatCloud list (<see cref="LibraryKind.Cloud"/>) in MatCloud's general sync, record by record (docs/FORMAT.md › MatCloud): collections
 /// <c>projects</c>, <c>labels</c>, <c>tasks</c> (key = the record's id, data = its JSON) and <c>settings</c> (key <c>settings</c>). On this computer the list
 /// is a full folder list in the format – one works in it as in any folder list (also offline); every round of the sync sends the records whose files
 /// changed and writes what came from the other devices. The cloud's rule is last writer wins per item; a push that lost gets the item that won and is
@@ -35,7 +35,7 @@ public static class CloudRecordMirror
     /// <summary>Records came from the cloud into the open list (the index reads them).</summary>
     public static event EventHandler? RecordsArrived;
 
-    /// <summary>The ThixCloud list of this computer (null without one).</summary>
+    /// <summary>The MatCloud list of this computer (null without one).</summary>
     internal static Library? CloudList() => AppStore.LoadLibraries().FirstOrDefault(library => library.Kind == LibraryKind.Cloud);
 
     /// <summary>The records of the cloud list whose files changed since the last round, as items to push (at most <paramref name="limit"/>).</summary>

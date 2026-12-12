@@ -13,11 +13,11 @@ namespace MatDo.Pages;
 
 /// <summary>
 /// The libraries of this computer (with the cloud: of every computer): a folder here, a share of the NAS that several computers open at the same time, a folder
-/// the ThixCloud keeps the same on every device, or a MatDo server. One is open; Öffnen switches.
+/// the MatCloud keeps the same on every device, or a MatDo server. One is open; Öffnen switches.
 /// </summary>
 public sealed class LibrariesPage : UserControl
 {
-    private readonly PageFrame _frame = new("Listen", "Wo deine Aufgaben liegen: ein Ordner, eine Freigabe der NAS, die ThixCloud oder MatDo. Jeder Computer mit derselben Verbindung sieht dieselbe Ablage.");
+    private readonly PageFrame _frame = new("Listen", "Wo deine Aufgaben liegen: ein Ordner, eine Freigabe der NAS, die MatCloud oder MatDo. Jeder Computer mit derselben Verbindung sieht dieselbe Ablage.");
     private readonly EntryList<LibrarySummary> _list;
     private readonly Button _open = Ui.Button("folder-open", "Öffnen", "MatButton.Primary");
     private readonly Button _add = Ui.Button("plus", "Neue Liste");
@@ -30,7 +30,7 @@ public sealed class LibrariesPage : UserControl
     {
         _list = new EntryList<LibrarySummary>("Listen suchen", "Listen", LibraryService.Summaries,
             (summary, search) => EntryList<LibrarySummary>.Has(summary.Library.Name, search) || EntryList<LibrarySummary>.Has(summary.Library.Address, search), summary => summary.Library.Id);
-        var kind = _list.Toolbar.AddChoice("Art", ["Alle Arten", "Ordner", "Netzwerkfreigabe", "MatDo", "ThixCloud"], 180);
+        var kind = _list.Toolbar.AddChoice("Art", ["Alle Arten", "Ordner", "Netzwerkfreigabe", "MatDo", "MatCloud"], 180);
         _list.Arrange = entries => (kind.SelectedIndex > 0 ? entries.Where(summary => (int)summary.Library.Kind == kind.SelectedIndex - 1) : entries)
             .OrderByDescending(summary => summary.IsCurrent).ThenBy(summary => summary.Library.Name, StringComparer.CurrentCultureIgnoreCase);
         _list.Table

@@ -9,9 +9,9 @@ The **task app** of the Thix family for **Windows and macOS** (desktop app with 
 filter, Erledigt, repeating tasks, reminders. A **list** (in code: `Library`) is a folder of human-readable JSON files – every record a file named
 after what it is – with `.thixdo/` (manifest, journals per device, trash): [docs/FORMAT.md](docs/FORMAT.md). **No database in the list**; each
 computer keeps an index (`index.json`) as a cache. A list lives in a **folder** here, on an **SMB share** (several computers at once), in the
-**ThixCloud** (the account's one cloud list: a local folder in the format mirrored record by record) or on a **MatDo** server (its app API
+**MatCloud** (the account's one cloud list: a local folder in the format mirrored record by record) or on a **MatDo** server (its app API
 `/api/apps/v1`: [docs/MATDO-API.md](docs/MATDO-API.md), MatDo `docs/APP-API.md`). The concept: [docs/CONCEPT.md](docs/CONCEPT.md).
-**ThixCloud** = MatCloud (sibling repository `../MatCloud`, app id `do`, contract 1.26.0). UI language German; code, comments and identifiers English.
+**MatCloud** (sibling repository `../MatCloud`, app id `do`, contract 1.26.0). UI language German; code, comments and identifiers English.
 
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign), SQLite (Microsoft.Data.Sqlite, only the
 list of lists). Scaffolded from **MatBill** (itself from MatPhoto): setup, updates, autostart, tray, single instance, self test, snapshots, CI are
@@ -28,7 +28,7 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     fields of one task both kept), the quick add with keywords and page defaults, views, projects/sections/labels, a second inbox adopted, read only
     for a higher formatVersion (list and record), files written by hand, the index as cache, the sample list), MatDo against `FakeMatDo`
     (`MatDoTests`: sign-in in the browser, feed full/incremental/deleted/full again, members of a team project, PATCH with only the changed fields,
-    server check-offs, server quick add and parse marks, offline queue with clientId and temp ids, 401 signs the list out), ThixCloud against
+    server check-offs, server quick add and parse marks, offline queue with clientId and temp ids, 401 signs the list out), MatCloud against
     `FakeCloud` (`CloudSyncTests`: list definitions without secrets, the cloud list mirrored both ways, tombstones, a lost push merged per field and
     pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
@@ -88,7 +88,7 @@ src/MatDo            the app (Avalonia): App (start, single instance, setup, tra
                       with the list chooser, TaskSidebar, page host with history; keys Ctrl+1..5, Q / Ctrl+N quick add, Ctrl+, F5 Esc), Pages/
                       (TaskViewPage = Eingang/Heute/Demnächst/Projekt/Label with quick add and sections; a project in its view – list, TaskBoard or TaskCalendar, TaskForm (Aufgabe, Unteraufgaben, Kommentare,
                       Verlauf), FiltersPage + CompletedPage, ProjectsPage + ProjectForm, LabelsPage + LabelForm, LibrariesPage + LibraryForm (MatDo:
-                      „Im Browser anmelden“, „In MatDo öffnen“), SettingsPage (Allgemein, Aufgaben (reminders, shortcut, keywords), ThixCloud, Updates,
+                      „Im Browser anmelden“, „In MatDo öffnen“), SettingsPage (Allgemein, Aufgaben (reminders, shortcut, keywords), MatCloud, Updates,
                       Erweitert), AboutPage), Controls/ (TaskSidebar, TaskList (rows, fold, drag, context menu), TaskBoard (Kanban: columns = sections, cards dragged or Alt+arrows), TaskDrag (a task in the hand: the card that follows the pointer, the line of its place, drops onto the menu – TaskDrops),
                       TaskCalendar (month/week, drag or Alt+arrows onto a day, the strip without a date), TaskMenu (+ QuickAddFlyouts: the quick add of
                       a column or a day), TaskCells (check circle, chips),

@@ -24,7 +24,7 @@ public sealed record SyncStatus(CloudState State, string Message, DateTimeOffset
 /// <summary>
 /// The connection to MatCloud (the general sync, see <see cref="SyncContract"/>, app "do"): signing the device in (in the browser or with a password) and
 /// out, and one background loop that keeps the lists the same on every device:
-///   push local changes (list definitions without their passwords and tokens, the records of the ThixCloud list) -> pull the changes of the account -> long poll.
+///   push local changes (list definitions without their passwords and tokens, the records of the MatCloud list) -> pull the changes of the account -> long poll.
 /// A local change wakes the loop at once (<see cref="Kick"/>), a change elsewhere ends the long poll. Without network the
 /// loop waits and tries again (2 s, 4 s ... 60 s); a removed device (401) signs out.
 /// </summary>
@@ -488,7 +488,7 @@ public static class CloudSyncService
         }
     }
 
-    /// <summary>The changed records of the ThixCloud list (CloudRecordMirror), in batches within the size of a push.</summary>
+    /// <summary>The changed records of the MatCloud list (CloudRecordMirror), in batches within the size of a push.</summary>
     private static async Task PushRecordsAsync(CloudClient client, CancellationToken cancellationToken)
     {
         for (var round = 0; round < 100; round++)

@@ -11,7 +11,7 @@ der Textfarbe, „Do“ im Akzent.
 | `logo-icon.svg` | App-Symbol ab 48 px (Windows, macOS-Dock, Startmenü) | Kachel mit Verlauf, die Checkliste genau wie bei MatDo |
 | `logo-small.svg` | Favicon / kleine Symbole 16–32 px | volle Kachel im Akzent, Checkliste größer und fetter, beide Reihen weiß, Zeilen etwas weiter von den Haken |
 | `logo-tray.svg` | Infobereich / Menüleiste | einfarbige Kachel mit ausgestanzter Checkliste (macOS-Vorlage: schwarz auf transparent) |
-| `logo-cloud.svg` | Eintrag in ThixCloud / ThixLauncher | Kachel ohne Rand für runde Masken, mit Wolke |
+| `logo-cloud.svg` | Eintrag in MatCloud / ThixLauncher | Kachel ohne Rand für runde Masken, mit Wolke |
 
 Erzeugt von `tools/logo.js`; `tools/render-icons.js` rendert alle Größen nach `png/` (macOS-Varianten mit Apples Rand) und die
 Programmsymbole nach `src/MatDo/Assets` (`matdo.ico`, `logo-256.png`, `logo-64.png`, `tray-windows.ico`, `tray-macos.png`). Gerendert

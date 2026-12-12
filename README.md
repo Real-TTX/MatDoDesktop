@@ -7,7 +7,7 @@
 wiederkehrende Aufgaben und Erinnerungen – und das alles als **lesbare Dateien** statt in einer Datenbank, die nur ein Computer lesen
 kann. Jede Aufgabe ist eine JSON-Datei im Ordner ihres Projekts (`Aufgaben/Haus und Garten/Rasen mähen.json`). Eine **Liste** kann ein
 Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **mehrere Computer zugleich dieselbe Liste** –, die
-**ThixCloud**-Liste deines Kontos oder dein **MatDo**-Server.
+**MatCloud**-Liste deines Kontos oder dein **MatDo**-Server.
 
 ![Heute](docs/images/main-today-light.png)
 
@@ -36,7 +36,7 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
 - **Wiederkehrende Aufgaben** wandern beim Abhaken zum nächsten Termin (die Frist mit), öffnen ihre Unteraufgaben wieder und sind nach
   ihrem Ende erledigt – nach den Regeln von MatDo.
 - **Erinnerungen**: eine Mitteilung zur Uhrzeit einer Aufgabe; MatDo läuft dafür im Infobereich / in der Menüleiste.
-- **Listen** an vier Orten: ThixCloud (eine je Konto; lokal, auch offline, auf allen Geräten gleich), Ordner, Netzwerkfreigabe (SMB,
+- **Listen** an vier Orten: MatCloud (eine je Konto; lokal, auch offline, auf allen Geräten gleich), Ordner, Netzwerkfreigabe (SMB,
   mit eigener Anmeldung) und MatDo (über dessen App-API; jeder Computer meldet sich im Browser an – kein Schlüssel zum Abtippen;
   offline gemachte Änderungen warten und gehen später hinaus, nie doppelt). Wechsel in der Titelleiste.
 - **Mehrere Computer, eine Liste**: niemand sperrt etwas; ändern zwei Computer dieselbe Aufgabe, bleiben **beide Änderungen** – nur wenn

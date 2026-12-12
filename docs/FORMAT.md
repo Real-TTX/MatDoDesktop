@@ -1,6 +1,6 @@
 # The MatDo format
 
-One JSON shape of every record serves all four kinds of lists: the files of a folder list, the items of a ThixCloud list and the bodies of MatDo's
+One JSON shape of every record serves all four kinds of lists: the files of a folder list, the items of a MatCloud list and the bodies of MatDo's
 app API ([MATDO-API.md](MATDO-API.md)). UTF-8, camelCase, dates `yyyy-MM-dd`, times `HH:mm`, moments ISO 8601 with offset
 (`2026-12-09T14:32:00+01:00`), enums as their names. **Unknown properties are kept** when a client writes a record it read (a newer client's fields
 survive an older one). Dates of tasks are "floating" (the person's day, no zone), like MatDo.
@@ -23,7 +23,7 @@ person that wrote it last).
 }
 ```
 
-Exactly one project of a list has `isInbox`. In folder and ThixCloud lists its id is always **`inbox`** (stored name "Eingang"; the apps show it in
+Exactly one project of a list has `isInbox`. In folder and MatCloud lists its id is always **`inbox`** (stored name "Eingang"; the apps show it in
 their language): two devices that start a new list at the same moment write the same record, so the cloud never holds two inboxes. A list that
 has another project with `isInbox` (written by hand or by an older client) keeps `inbox` and moves that project's tasks into it. In a MatDo list the
 inbox is MatDo's (its number, named in the person's language). `teamId`/`teamName` come only from MatDo (read only).
@@ -101,9 +101,9 @@ The other computers read only whole new lines and look at those files again – 
 seconds. The journals are also the history of a record. When the file has another `revision` than the one the save started from, the save merges per
 field (CONCEPT.md › Conflicts) and writes the merged record with the next revision.
 
-## ThixCloud
+## MatCloud
 
-App id **`do`** in MatCloud's general sync (contract 1.26.0). The account has **one** ThixCloud list.
+App id **`do`** in MatCloud's general sync (contract 1.26.0). The account has **one** MatCloud list.
 
 | Collection | Key | Data |
 |---|---|---|

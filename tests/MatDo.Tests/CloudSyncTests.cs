@@ -6,8 +6,8 @@ using MatDo.Core.Models;
 namespace MatDo.Tests;
 
 /// <summary>
-/// ThixCloud (MatCloud, app "do") against <see cref="FakeCloud"/>: the lists of one computer appear on the other – never a password or a token –, the
-/// ThixCloud list is mirrored record by record both ways (a readable folder list on every device), deletions are tombstones, a push that lost is merged
+/// MatCloud (app "do") against <see cref="FakeCloud"/>: the lists of one computer appear on the other – never a password or a token –, the
+/// MatCloud list is mirrored record by record both ways (a readable folder list on every device), deletions are tombstones, a push that lost is merged
 /// per field and pushed again, and a folder without its <c>.thixdo/library.json</c> sends nothing.
 /// </summary>
 public sealed class CloudSyncTests : IDisposable
@@ -30,7 +30,7 @@ public sealed class CloudSyncTests : IDisposable
         await CloudSyncService.ConnectAsync(Server, FakeCloud.UserName, FakeCloud.Password, device);
     }
 
-    /// <summary>Opens the ThixCloud list of this computer and reads it.</summary>
+    /// <summary>Opens the MatCloud list of this computer and reads it.</summary>
     private static async Task<Library> OpenCloudListAsync()
     {
         var list = LibraryService.List().Single(library => library.Kind == LibraryKind.Cloud);
@@ -55,7 +55,7 @@ public sealed class CloudSyncTests : IDisposable
 
         await ConnectAsync("ben-pc", "Ben-Laptop");
         await CloudSyncService.SyncOnceAsync();
-        Assert.Equal(["Firma", "NAS", "Privat", "ThixCloud"], LibraryService.List().Select(each => each.Name).Order());
+        Assert.Equal(["Firma", "MatCloud", "NAS", "Privat"], LibraryService.List().Select(each => each.Name).Order());
         Assert.All(LibraryService.List(), each => Assert.False(each.HasSecret));
         Assert.Equal(folder, LibraryService.Find(library.Id)!.FolderPath);
     }
