@@ -1,9 +1,9 @@
-// MatCloud.Contract 1.26.0 – a copy from MatCloud, do not edit here
+// MatCloud.Contract 1.32.0 – a copy from MatCloud, do not edit here
 namespace MatCloud.Contract.Mail;
 
 /// <summary>
-/// Mail through MatCloud (contract 1.23.0): every signed-in device of every app may send a mail in the name of its account – an invoice of ThixBill, a
-/// document of ThixPaper – without SMTP settings of its own. It is a service of the platform, not of a module: no app needs code in MatCloud for it.
+/// Mail through MatCloud (contract 1.23.0): every signed-in device of every app may send a mail in the name of its account – an invoice of MatBill, a
+/// document of MatPaper – without SMTP settings of its own. It is a service of the platform, not of a module: no app needs code in MatCloud for it.
 /// The cloud sends it from its own sender address with the app's <see cref="MailMessage.SenderName"/>, answers go to <see cref="MailMessage.ReplyTo"/>.
 /// The account sees what it sent (never the text); see docs/CONTRACT.md "Mail".
 /// </summary>
