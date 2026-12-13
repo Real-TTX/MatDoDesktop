@@ -112,7 +112,7 @@ public static class LibraryService
     /// <summary>The folder the cloud list gets on this computer (Dokumente/MatDo/&lt;name&gt;).</summary>
     public static string DefaultCloudFolder(string name) => Path.Combine(
         AppPaths.HasOverride ? Path.Combine(AppPaths.DataDirectory, "Listen") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MatDo"),
-        Files.LibraryLayout.SafeName(name.Trim().Length == 0 ? "ThixCloud" : name.Trim(), "liste"));
+        Files.LibraryLayout.SafeName(name.Trim().Length == 0 ? "MatCloud" : name.Trim(), "liste"));
 
     // ---- Create, change, delete ------------------------------------------------------------------------------------
 
@@ -633,7 +633,7 @@ public static class LibraryService
             Id = Guid.NewGuid(),
             Name = "MatCloud",
             Kind = LibraryKind.Cloud,
-            FolderPath = DefaultCloudFolder("ThixCloud"),
+            FolderPath = DefaultCloudFolder("MatCloud"),
             CreateDate = now,
             UpdateDate = now,
         }, null, SyncState.LocalOnly);
