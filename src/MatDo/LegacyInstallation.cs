@@ -28,7 +28,7 @@ internal static class LegacyInstallation
         !AppPaths.HasOverride && !AppInfo.IsLocalBuild &&
         (OperatingSystem.IsWindows() ? InstallService.IsInstalledExecutable(executablePath) : OperatingSystem.IsMacOS() && MatLegacyInstall.BundleOf(executablePath) is not null);
 
-    /// <summary>Windows: the install options of a first install, ThixDo's autostart and desktop shortcut where the command line says nothing.</summary>
+    /// <summary>Windows: the install options of a first install, ThixDo's autostart, desktop shortcut and automatic updates where the command line says nothing.</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static InstallChoices? ChoicesForFirstInstall(InstallChoices? choices)
     {
@@ -37,8 +37,28 @@ internal static class LegacyInstallation
             return choices;
         }
 
-        var (desktopShortcut, autostart) = Legacy.ChoicesOfOldInstallation();
-        return desktopShortcut is null && autostart is null ? choices : (choices ?? new InstallChoices()).Over(new InstallChoices(desktopShortcut, autostart));
+        var legacy = Legacy;
+        var (desktopShortcut, autostart) = legacy.ChoicesOfOldInstallation();
+        // the automatic updates as ThixDo had them (its settings were taken over just before)
+        bool? updates = legacy.EarlierAdoption == MatLegacyAdoption.Adopted ? SettingsService.Get().InstallUpdatesAutomatically : null;
+        return desktopShortcut is null && autostart is null && updates is null
+            ? choices
+            : (choices ?? new InstallChoices()).Over(new InstallChoices(desktopShortcut, autostart, updates));
+    }
+
+    /// <summary>
+    /// Windows, the setup before a first install (quiet, "--update" from ThixDo's updater, or the assistant): the install writes settings.json (the automatic
+    /// updates), which would count as data of MatDo's own, so ThixDo's data is taken over first.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static void AdoptBeforeFirstInstall()
+    {
+        if (AppPaths.HasOverride || AppInfo.IsLocalBuild || InstallService.IsInstalled)
+        {
+            return;
+        }
+
+        Adopt(Legacy);
     }
 
     /// <summary>
@@ -59,11 +79,7 @@ internal static class LegacyInstallation
             return false;
         }
 
-        legacy.StopOldProcesses();
-        if (legacy.AdoptData(Path.GetFileName(AppPaths.SettingsFile), Path.GetFileName(AppPaths.DatabaseFile)) == MatLegacyAdoption.Adopted)
-        {
-            SettingsStore.Reset();
-        }
+        Adopt(legacy);
 
         _ = Task.Run(() => legacy.RemoveOldInstallation(executablePath,
             enableAutostart: () =>
@@ -81,5 +97,15 @@ internal static class LegacyInstallation
                 }
             }));
         return true;
+    }
+
+    /// <summary>A running ThixDo ends, then its data folder moves here (once).</summary>
+    private static void Adopt(MatLegacyInstall legacy)
+    {
+        legacy.StopOldProcesses();
+        if (legacy.AdoptData(Path.GetFileName(AppPaths.SettingsFile), Path.GetFileName(AppPaths.DatabaseFile)) == MatLegacyAdoption.Adopted)
+        {
+            SettingsStore.Reset();
+        }
     }
 }
