@@ -49,6 +49,8 @@ public partial class SettingsPage : UserControl
             }
         });
         ThemeChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Theme = (ThemeChoice)Math.Max(0, ThemeChoice.SelectedIndex) }));
+        LanguageRow.LanguageChanged += (_, language) => Apply(() => SettingsService.Update(settings => settings with { Language = language }));
+        LanguageRow.RestartRequested += (_, _) => App.Instance.Restart();
         WatchIntervalBox.ValueChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { WatchIntervalSeconds = Whole(WatchIntervalBox) }));
         NotifyRemindersSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { NotifyReminders = NotifyRemindersSwitch.IsChecked == true }));
         foreach (var kind in Enum.GetValues<KeywordKind>())
@@ -120,6 +122,7 @@ public partial class SettingsPage : UserControl
             AutostartSwitch.IsChecked = AutostartService.IsEnabled();
             AutostartSwitch.IsEnabled = AutostartService.IsSupported && !locked;
             ThemeChoice.SelectedIndex = (int)settings.Theme;
+            LanguageRow.Show(settings.Language);
             WatchIntervalBox.Value = settings.WatchIntervalSeconds;
             NotifyRemindersSwitch.IsChecked = settings.NotifyReminders;
             HotkeyBox.Text = settings.QuickAddHotkey;
@@ -130,7 +133,7 @@ public partial class SettingsPage : UserControl
             AutoInstallSwitch.IsChecked = settings.InstallUpdatesAutomatically;
             foreach (var control in new Control[]
                      {
-                         ThemeChoice, WatchIntervalBox, NotifyRemindersSwitch, HotkeyBox, HotkeyButton, ResetButton,
+                         ThemeChoice, LanguageRow, WatchIntervalBox, NotifyRemindersSwitch, HotkeyBox, HotkeyButton, ResetButton,
                      })
             {
                 control.IsEnabled = !locked;
