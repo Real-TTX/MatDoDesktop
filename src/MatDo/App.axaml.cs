@@ -44,7 +44,7 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
 
         // German or English (the system, or the setting Language): MatDesktop's texts, the windows, the core library and the domain's dates and repetitions follow this one choice.
-        ApplyLanguage(SettingsService.Get().Language);
+        ApplyLanguage(LanguageForTests ?? SettingsService.Get().Language);
         // the icon of every window (MatWindow.DefaultIcon): the main window, the dialogs, the setup
         MatTheme.Install(this, new MatThemeOptions(Accent) { Icon = Ui.AppIcon });
         // the menu of the program on macOS (instead of "About Avalonia"): Über MatDo = the About page, Einstellungen … = the settings page, MatDo beenden = the tray's Beenden (the window only hides on closing)
@@ -313,6 +313,9 @@ public partial class App : Application
         ThemeChoice.Dark => MatAppearance.Dark,
         _ => MatAppearance.System,
     });
+
+    /// <summary>The language the tests run in, whatever the system and the settings say (set before the test app starts; else an English runner of CI starts the app in English).</summary>
+    internal static string? LanguageForTests { get; set; }
 
     /// <summary>Sets the language of the process (null = the system) and of the domain; at the start, and in the tests and the snapshots.</summary>
     public static string ApplyLanguage(string? setting)
