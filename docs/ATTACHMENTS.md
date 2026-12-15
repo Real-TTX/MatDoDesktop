@@ -22,7 +22,7 @@ Anhänge/7c0a1b2c-…/Foto (2).jpg              a second "Foto.jpg" of the same 
 .thixdo/trash/<yyyy-MM-dd HHmmss>/Anhänge/7c0a1b2c-…/Foto.jpg     a removed attachment
 ```
 
-- The folder is named after the task's **id**, not its name: a task is renamed, moved to another project and completed (its file moves to `Erledigt/`)
+- The folder is named after the task's **id**, not its name (the owner's decision, 16.12.2026 – no readable folder beside the task): a task is renamed, moved to another project and completed (its file moves to `Erledigt/`)
   without its attachments moving. The id is in the task's file; the attachments keep the name they came with (made safe like every name of the
   list, `LibraryLayout.SafeName`). A task whose id is no safe folder name (letters, digits, `-`, `_`; a file written by hand) takes no attachments.
 - **No field in the task record.** What lies in the folder is attached – also a file somebody put there by hand or with Explorer / Finder. Two computers

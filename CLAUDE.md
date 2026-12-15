@@ -154,7 +154,7 @@ docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, image
   its own project and a task already due today are no targets (`TaskDrops.Describe`). The list drags in every view that can be written: within
   its group = the order (projects, inbox), under another section's heading = that section (`MoveToSectionAsync`), under a day of Demnächst (or
   Heute) = that day; a group begins at the middle of its heading, so an empty day takes what lies under its heading.
-- **Attachments** (15.12.2026, [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md)): in a folder or NAS list the files of `Anhänge/<task id>/` are the attachments
+- **Attachments** (15.12.2026, [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md)): in a folder or NAS list the files of `Anhänge/<task id>/` (by id, decided 16.12.) are the attachments
   of the task (no field in the record, so nothing to merge; a file put there by hand counts); written under `.tmp-…` and renamed, a journal line
   `Anhang hinzugefügt` / `Anhang entfernt` with the file's path and the task's id (another computer's poll sees it and the open page refreshes); removed
   and deleted with the task into the trash of the list. Limits in `AttachmentRules`: 25 MB per file, 50 per task, no programs or scripts (a program
