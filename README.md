@@ -32,7 +32,8 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
 - **Die Seite einer Aufgabe**: Titel, Beschreibung, das **Datumsfeld wie in MatDo** (Heute, Morgen, Wochenende, Nächste Woche, Tag,
   Uhrzeit, Wiederholung aus Vorgaben oder als eigene Regel: alle n Tage/Wochen/Monate/Jahre, Wochentage, Tag im Monat, ab Erledigung,
   bis), Frist, Priorität, Labels, Projekt, Abschnitt, übergeordnete Aufgabe, in Team-Projekten von MatDo die zuständige Person;
-  Unteraufgaben, Kommentare, Verlauf.
+  Unteraufgaben, Kommentare, **Anhänge** (Datei wählen, auf die Seite ziehen oder mit Strg+V einfügen; öffnen, speichern, entfernen –
+  in Ordner- und NAS-Listen, höchstens 25 MB je Datei, keine Programme: [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md)), Verlauf.
 - **Wiederkehrende Aufgaben** wandern beim Abhaken zum nächsten Termin (die Frist mit), öffnen ihre Unteraufgaben wieder und sind nach
   ihrem Ende erledigt – nach den Regeln von MatDo.
 - **Erinnerungen**: eine Mitteilung zur Uhrzeit einer Aufgabe; MatDo läuft dafür im Infobereich / in der Menüleiste.
@@ -52,6 +53,7 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
 | ![Schnelleingabe](docs/images/main-quick-add-light.png) | ![Demnächst](docs/images/main-upcoming-light.png) |
 | ![Filter & Labels](docs/images/main-filters-dark.png) | ![Erledigt](docs/images/main-completed-dark.png) |
 | ![Listen](docs/images/main-libraries-dark.png) | ![Einstellungen](docs/images/main-settings-library-dark.png) |
+| ![Anhänge einer Aufgabe](docs/images/main-task-attachments-light.png) | ![Anhänge, dunkel](docs/images/main-task-attachments-dark.png) |
 
 ![Schnelleingabe von überall](docs/images/quick-add-window-light.png)
 
@@ -64,6 +66,7 @@ Aufgaben/Haus und Garten/Rasen mähen.json          eine offene Aufgabe im Ordne
 Erledigt/2026/2026-12-09 Batterien AA.json         eine erledigte Aufgabe
 Labels/wichtig.json                                ein Label
 Einstellungen.json                                 die Schlüsselwörter der Schnelleingabe
+Anhänge/7c0a…/Angebot Becker.pdf                   ein Anhang der Aufgabe 7c0a…
 .thixdo/                                           Änderungsprotokoll je Computer, Papierkorb
 ```
 

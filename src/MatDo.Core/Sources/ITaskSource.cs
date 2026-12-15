@@ -94,6 +94,21 @@ internal interface ITaskSource : IDisposable
 
     Task<TaskItem> DeleteCommentAsync(LibraryIndex index, TaskItem task, string commentId, CancellationToken cancellationToken);
 
+    /// <summary>Why the list takes no attachments (null when it does): the MatCloud list and MatDo do not carry them yet (docs/ATTACHMENTS.md).</summary>
+    string? AttachmentsUnavailableReason { get; }
+
+    /// <summary>The attachments of a task, oldest first (empty where the list has none).</summary>
+    Task<IReadOnlyList<TaskAttachment>> AttachmentsAsync(string taskId, CancellationToken cancellationToken);
+
+    /// <summary>Attaches the bytes of <paramref name="content"/> as <paramref name="name"/> (made safe; a taken name gets a number); the rules were checked before.</summary>
+    Task<TaskAttachment> AddAttachmentAsync(LibraryIndex index, TaskItem task, string name, Stream content, CancellationToken cancellationToken);
+
+    /// <summary>Moves an attachment into the trash of the list.</summary>
+    Task RemoveAttachmentAsync(LibraryIndex index, TaskAttachment attachment, CancellationToken cancellationToken);
+
+    /// <summary>The file of an attachment on this computer, to open or copy.</summary>
+    Task<string> LocalFileOfAsync(TaskAttachment attachment, CancellationToken cancellationToken);
+
     /// <summary>The settings (keywords) of the list; MatDo keeps them itself (read only here).</summary>
     Task<ListSettings> SaveSettingsAsync(LibraryIndex index, ListSettings settings, CancellationToken cancellationToken);
 

@@ -85,6 +85,7 @@ Aufgaben/Haus und Garten/Rasen mähen 7c0a1b.json   a second open task of the sa
 Erledigt/2026/2026-12-09 Rasen mähen.json          a completed task (moved here at the check-off; reopened: back)
 Labels/wichtig.json                                a label
 Einstellungen.json                                 the settings (keywords)
+Anhänge/7c0a…/Angebot Becker.pdf                   an attachment of the task 7c0a… (any file, ATTACHMENTS.md)
 .thixdo/library.json                               the list: id, name, created, formatVersion 1
 .thixdo/journal/<device>.jsonl                     what each computer did (own file per computer, one line per change)
 .thixdo/trash/<yyyy-MM-dd HHmmss>/…                what was deleted, in its old place
@@ -93,7 +94,7 @@ Einstellungen.json                                 the settings (keywords)
 Names are made safe for every file system (no `/ \ : * ? " < > |`, no dot or space at the end, at most 90 characters). **The identity of a record is
 the `id` inside the file, never its name or folder**: a renamed task, a task moved to another project, a project renamed (its task folder moves
 with it) – all move their files. A sub-task lies beside its parent (its `parentId` says where it belongs). A task whose project is not in the list lies in `Aufgaben/Ohne Projekt/`; a project folder of `Aufgaben/` without tasks is removed. There is no database in the list; each
-computer keeps an index as a cache, made again from the files at any time.
+computer keeps an index as a cache, made again from the files at any time. The files of `Anhänge/<task id>/` are the attachments of that task – no field in the record says so ([ATTACHMENTS.md](ATTACHMENTS.md)).
 
 A save writes the file atomically, then appends a journal line of THIS device:
 `{"t":"…","c":"Saved|Moved|Deleted|Completed|Reopened","p":"<path>","f":"<from path>","i":"<id>","s":"<summary>","d":"ANNA-PC"}`.

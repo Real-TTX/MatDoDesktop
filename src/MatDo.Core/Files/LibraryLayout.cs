@@ -38,6 +38,9 @@ public static class LibraryLayout
 
     public const string LabelsFolder = "Labels";
 
+    /// <summary>The folder of the attachments: one folder per task, named after its id (docs/ATTACHMENTS.md).</summary>
+    public const string AttachmentsFolder = "Anhänge";
+
     /// <summary>The task folder of a task whose project is not (or no longer) in the list.</summary>
     public const string NoProjectFolder = "Ohne Projekt";
 
@@ -88,6 +91,54 @@ public static class LibraryLayout
         var path = PathOf(record, projectName);
         return path[..^RecordExtension.Length] + " " + ShortId(record.Id) + RecordExtension;
     }
+
+    /// <summary>The folder of the attachments of a task (<c>Anhänge/7c0a1b2c-…</c>).</summary>
+    public static string AttachmentFolderOf(string taskId) => Join(AttachmentsFolder, taskId);
+
+    /// <summary>True for a path of the list in the folder of the attachments.</summary>
+    public static bool IsAttachmentPath(string? libraryPath) =>
+        libraryPath is not null && libraryPath.StartsWith(AttachmentsFolder + "/", StringComparison.Ordinal);
+
+    /// <summary>An id that can name a folder of attachments: letters, digits, <c>-</c> and <c>_</c>, at most 64 (a task file written by hand may have another).</summary>
+    public static bool IsSafeFolderId(string id) =>
+        id.Length is > 0 and <= 64 && id.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
+
+    /// <summary>
+    /// The name of an attachment as a file of the list: made safe like every name (<see cref="SafeName"/>), the extension kept, no name the system reserves
+    /// (<c>CON</c>, <c>NUL</c>, <c>COM1</c> …), no leading dot (a hidden file is no attachment).
+    /// </summary>
+    public static string SafeFileName(string name)
+    {
+        var extension = Path.GetExtension(name);
+        if (extension.Length > 16 || extension == name)
+        {
+            extension = "";
+        }
+
+        var stem = name[..^extension.Length];
+        extension = new string(extension.Where(character => char.IsLetterOrDigit(character) || character is '.' or '-' or '_').ToArray());
+        stem = SafeName(stem.Replace(".tmp-", " tmp-", StringComparison.Ordinal), "Datei");
+        if (stem.Length + extension.Length > MaxNameLength)
+        {
+            stem = stem[..(MaxNameLength - extension.Length)].TrimEnd('.', ' ');
+        }
+
+        if (ReservedNames.Contains(stem))
+        {
+            stem += "_";
+        }
+
+        return stem + (extension.Length > 1 ? extension : "");
+    }
+
+    /// <summary>True for the name of a file an attachment folder may hold: no folder, no hidden or unfinished file.</summary>
+    public static bool IsAttachmentName(string name) =>
+        name.Length > 0 && name.IndexOfAny(['/', '\\']) < 0 && !name.StartsWith('.') && !name.Contains(".tmp-", StringComparison.Ordinal);
+
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
 
     /// <summary>The first six letters or digits of an id (<c>7c0a1b</c>).</summary>
     public static string ShortId(string id)

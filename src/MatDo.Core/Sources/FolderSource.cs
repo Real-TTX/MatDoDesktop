@@ -259,7 +259,9 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         }
 
         var result = await ScanAsync(index, null, cancellationToken);
-        return result.HasChanges;
+
+        // an attachment another computer added or removed changes no record, but the page of its task shows it
+        return result.HasChanges || entries.Any(entry => LibraryLayout.IsAttachmentPath(entry.Path));
     }
 
     private static IReadOnlyDictionary<string, long> ReadOffsets(LibraryIndex index)
@@ -420,6 +422,23 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
                 File.Move(source, target, overwrite: true);
             }
 
+            if (item is TaskItem && LibraryLayout.IsSafeFolderId(item.Id))
+            {
+                // the attachments go with their task, into the same folder of the trash
+                var attachments = LibraryLayout.ToLocal(root, LibraryLayout.AttachmentFolderOf(item.Id));
+                if (Directory.Exists(attachments))
+                {
+                    var target = LibraryLayout.ToLocal(batch, LibraryLayout.AttachmentFolderOf(item.Id));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    if (Directory.Exists(target))
+                    {
+                        Directory.Delete(target, recursive: true);
+                    }
+
+                    Directory.Move(attachments, target);
+                }
+            }
+
             Journal(new JournalEntry { Change = JournalChange.Deleted, Path = itemEntry.Path, Id = item.Id, Summary = "In den Papierkorb gelegt" });
             index.Remove(item);
         }
@@ -482,6 +501,145 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     public Task<TaskItem> DeleteCommentAsync(LibraryIndex index, TaskItem task, string commentId, CancellationToken cancellationToken) => GatedAsync(() =>
         Save(index, task with { Comments = [.. task.Comments.Where(comment => comment.Id != commentId)] }, task, "Kommentar gelöscht", JournalChange.Saved),
         cancellationToken);
+
+    // ---- Attachments (docs/ATTACHMENTS.md: the files of Anhänge/<task id>/ are the attachments) ------------------------
+
+    public string? AttachmentsUnavailableReason => Library.Kind == LibraryKind.Cloud
+        ? T("Die MatCloud-Liste trägt noch keine Anhänge – sie kämen nicht auf deine anderen Geräte. Dateien hängst du in einer Ordner- oder NAS-Liste an.",
+            "The MatCloud list does not carry attachments yet – they would not reach your other devices. Attach files in a folder or NAS list.")
+        : null;
+
+    public Task<IReadOnlyList<TaskAttachment>> AttachmentsAsync(string taskId, CancellationToken cancellationToken)
+    {
+        if (_root is not { } root || !LibraryLayout.IsSafeFolderId(taskId))
+        {
+            return Task.FromResult<IReadOnlyList<TaskAttachment>>([]);
+        }
+
+        return Task.Run<IReadOnlyList<TaskAttachment>>(() =>
+        {
+            var directory = new DirectoryInfo(LibraryLayout.ToLocal(root, LibraryLayout.AttachmentFolderOf(taskId)));
+            if (!directory.Exists)
+            {
+                return [];
+            }
+
+            return [.. directory.EnumerateFiles()
+                .Where(file => LibraryLayout.IsAttachmentName(file.Name))
+                .Select(file => new TaskAttachment(taskId, file.Name, file.Name, file.Length, new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero).ToLocalTime()))
+                .OrderBy(attachment => attachment.AddedAt).ThenBy(attachment => attachment.Name, StringComparer.CurrentCultureIgnoreCase)];
+        }, cancellationToken);
+    }
+
+    public Task<TaskAttachment> AddAttachmentAsync(LibraryIndex index, TaskItem task, string name, Stream content, CancellationToken cancellationToken) => GatedAsync(() =>
+    {
+        var root = RootOrThrow;
+        EnsureWritable();
+        EnsureAttachments(task.Id);
+        var folder = LibraryLayout.ToLocal(root, LibraryLayout.AttachmentFolderOf(task.Id));
+        Directory.CreateDirectory(folder);
+        var safe = LibraryLayout.SafeFileName(name);
+
+        // the bytes under a hidden name first: another computer never lists half a file
+        var temporary = Path.Combine(folder, $".tmp-{Guid.NewGuid():N}");
+        try
+        {
+            long size;
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                content.CopyTo(file);
+                size = file.Length;
+            }
+
+            File.SetLastWriteTimeUtc(temporary, AppClock.Now.UtcDateTime);
+            for (var attempt = 0; ; attempt++)
+            {
+                var target = FreeFileName(folder, safe);
+                try
+                {
+                    File.Move(temporary, target);
+                    var attached = Path.GetFileName(target);
+                    Journal(new JournalEntry { Change = JournalChange.Saved, Path = LibraryLayout.Join(LibraryLayout.AttachmentFolderOf(task.Id), attached), Id = task.Id, Summary = "Anhang hinzugefügt" });
+                    return new TaskAttachment(task.Id, attached, attached, size, AppClock.Now);
+                }
+                catch (IOException) when (attempt < 5 && File.Exists(target))
+                {
+                    // another computer took the name a moment ago: the next number
+                }
+            }
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                DeleteFile(temporary);
+            }
+        }
+    }, cancellationToken);
+
+    public Task RemoveAttachmentAsync(LibraryIndex index, TaskAttachment attachment, CancellationToken cancellationToken) => GatedAsync(() =>
+    {
+        var root = RootOrThrow;
+        EnsureWritable();
+        EnsureAttachments(attachment.TaskId);
+        var path = AttachmentPathOf(attachment);
+        var source = LibraryLayout.ToLocal(root, path);
+        if (!File.Exists(source))
+        {
+            throw new BusinessException(T("Diesen Anhang gibt es nicht mehr.", "This attachment no longer exists."));
+        }
+
+        var batch = Path.Combine(LibraryLayout.TrashDirectory(root), AppClock.Now.ToString(TrashStampFormat, CultureInfo.InvariantCulture));
+        var target = LibraryLayout.ToLocal(batch, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.Move(source, target, overwrite: true);
+        var folder = Path.GetDirectoryName(source)!;
+        if (!Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            Directory.Delete(folder);
+        }
+
+        Journal(new JournalEntry { Change = JournalChange.Deleted, Path = path, Id = attachment.TaskId, Summary = "Anhang entfernt" });
+        return true;
+    }, cancellationToken);
+
+    public Task<string> LocalFileOfAsync(TaskAttachment attachment, CancellationToken cancellationToken)
+    {
+        var file = LibraryLayout.ToLocal(RootOrThrow, AttachmentPathOf(attachment));
+        return File.Exists(file) ? Task.FromResult(file) : throw new BusinessException(T("Diesen Anhang gibt es nicht mehr.", "This attachment no longer exists."));
+    }
+
+    private void EnsureAttachments(string taskId)
+    {
+        if (AttachmentsUnavailableReason is { } reason)
+        {
+            throw new BusinessException(reason);
+        }
+
+        if (!LibraryLayout.IsSafeFolderId(taskId))
+        {
+            throw new BusinessException(T("Diese Aufgabe nimmt keine Anhänge (ihre Kennung taugt nicht als Ordnername).", "This task takes no attachments (its id cannot name a folder)."));
+        }
+    }
+
+    private static string AttachmentPathOf(TaskAttachment attachment) =>
+        LibraryLayout.IsSafeFolderId(attachment.TaskId) && LibraryLayout.IsAttachmentName(attachment.Id)
+            ? LibraryLayout.Join(LibraryLayout.AttachmentFolderOf(attachment.TaskId), attachment.Id)
+            : throw new BusinessException(T("Diesen Anhang gibt es nicht mehr.", "This attachment no longer exists."));
+
+    /// <summary>The name in the folder, or the first free one with a number: <c>Foto (2).jpg</c>.</summary>
+    private static string FreeFileName(string folder, string name)
+    {
+        var target = Path.Combine(folder, name);
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var extension = Path.GetExtension(name);
+        for (var number = 2; File.Exists(target) || Directory.Exists(target); number++)
+        {
+            target = Path.Combine(folder, $"{stem} ({number}){extension}");
+        }
+
+        return target;
+    }
 
     public Task<ListSettings> SaveSettingsAsync(LibraryIndex index, ListSettings settings, CancellationToken cancellationToken) => GatedAsync(() =>
     {

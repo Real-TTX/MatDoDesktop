@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Input;
 using Avalonia.Media;
 using MatDesktop;
 using MatDo.Controls;
@@ -16,7 +17,7 @@ namespace MatDo.Pages;
 
 /// <summary>
 /// The page of a task in tabs: Aufgabe (title, description, the date panel with time and repetition, deadline, priority, labels, project, section, parent,
-/// the assignee of a team project), Unteraufgaben (with their own quick add), Kommentare, Verlauf (check-offs and the journal of the list). Speichern,
+/// the assignee of a team project), Unteraufgaben (with their own quick add), Kommentare, Anhänge (the files of the task: open, save, remove, attach by choosing, dropping or pasting), Verlauf (check-offs and the journal of the list). Speichern,
 /// Zurück, Erledigen / Wieder öffnen, „In MatDo öffnen“, apart Löschen.
 /// </summary>
 public sealed class TaskForm : UserControl
@@ -27,7 +28,9 @@ public sealed class TaskForm : UserControl
     private readonly TabItem _taskTab = new() { Header = T("Aufgabe", "Task") };
     private readonly TabItem _childrenTab = new() { Header = T("Unteraufgaben", "Sub-tasks") };
     private readonly TabItem _commentsTab = new() { Header = T("Kommentare", "Comments") };
+    private readonly TabItem _attachmentsTab = new() { Header = T("Anhänge", "Attachments") };
     private readonly TabItem _historyTab = new() { Header = T("Verlauf", "History") };
+    private readonly AttachmentPanel _attachments = new();
     private readonly TextBox _content = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox _description = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80 };
     private readonly DuePanel _due = new();
@@ -109,11 +112,15 @@ public sealed class TaskForm : UserControl
             Spacing = 12,
             Children = { _comments, _fields.Add("Comment", T("Neuer Kommentar", "New comment"), _comment, tab: _commentsTab), _addComment },
         });
+        _attachments.Message = _frame.Message;
+        _attachments.CountChanged += (_, count) => _attachmentsTab.Header = count == 0 ? T("Anhänge", "Attachments") : F("Anhänge ({0})", "Attachments ({0})", count);
+        _attachmentsTab.Content = PageFrame.FormBody(_attachments);
         _historyTab.Content = PageFrame.FormBody(_history);
 
         _tabs.Items.Add(_taskTab);
         _tabs.Items.Add(_childrenTab);
         _tabs.Items.Add(_commentsTab);
+        _tabs.Items.Add(_attachmentsTab);
         _tabs.Items.Add(_historyTab);
         _save.IsDefault = true;
         _save.Click += async (_, _) => await SaveAsync();
@@ -130,6 +137,71 @@ public sealed class TaskForm : UserControl
         _frame.Body = _tabs;
         _frame.SetFooter(PageFrame.FormActions(_save, _back, _delete, _complete, _openInMatDo));
         Content = _frame;
+
+        // files dropped anywhere on the page, or pasted outside a text field, attach to the task (docs/ATTACHMENTS.md)
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragEnterEvent, OnDragOver);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DropEvent, OnDrop);
+        KeyDown += OnKeyDown;
+        Ui.WhileShown(this, () => LibraryService.Changed += OnLibraryChanged, () => LibraryService.Changed -= OnLibraryChanged, () => { });
+    }
+
+    private void OnLibraryChanged(object? sender, EventArgs e) => Ui.Post(() =>
+    {
+        // an attachment added or removed (here or by another computer): the tab and the history show it
+        if (_task.Id.Length > 0)
+        {
+            _ = _attachments.RefreshAsync();
+            FillHistory();
+        }
+    });
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        var files = AttachmentPanel.FilesOf(e.DataTransfer).Count > 0;
+        e.DragEffects = files && _attachments.CanAttach ? DragDropEffects.Copy : DragDropEffects.None;
+        if (files && _task.Id.Length > 0)
+        {
+            _tabs.SelectedItem = _attachmentsTab;
+        }
+
+        e.Handled = files;
+    }
+
+    private async void OnDrop(object? sender, DragEventArgs e)
+    {
+        var files = AttachmentPanel.FilesOf(e.DataTransfer);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        await DropFilesAsync(files);
+    }
+
+    /// <summary>What a drop of files does: attaches them to the task (a new task: first save it – the page says so).</summary>
+    internal async Task DropFilesAsync(IReadOnlyList<string> files)
+    {
+        if (_task.Id.Length > 0)
+        {
+            _tabs.SelectedItem = _attachmentsTab;
+        }
+
+        await _attachments.AddFilesAsync(files);
+    }
+
+    private async void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || e.Key != Key.V || e.KeyModifiers != Ui.CommandKey.Modifier || e.Source is TextBox || _task.Id.Length == 0)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        _tabs.SelectedItem = _attachmentsTab;
+        await _attachments.PasteAsync();
     }
 
     /// <summary>The form is done: the task as saved, or null when it was deleted.</summary>
@@ -154,6 +226,10 @@ public sealed class TaskForm : UserControl
     internal Button OpenInMatDoButton => _openInMatDo;
 
     internal TabControl Tabs => _tabs;
+
+    internal AttachmentPanel Attachments => _attachments;
+
+    internal TabItem AttachmentsTab => _attachmentsTab;
 
     internal TextBox CommentBox => _comment;
 
@@ -198,13 +274,15 @@ public sealed class TaskForm : UserControl
         _ = FillAssigneesAsync(_task.AssigneeId);
         _loading = false;
 
-        _childrenTab.IsVisible = _commentsTab.IsVisible = _historyTab.IsVisible = !isNew;
+        _childrenTab.IsVisible = _commentsTab.IsVisible = _attachmentsTab.IsVisible = _historyTab.IsVisible = !isNew;
         if (!isNew)
         {
             FillChildren();
             FillComments();
             FillHistory();
         }
+
+        _ = _attachments.LoadAsync(_task);
 
         var writable = LibraryService.CanWrite && _task.FormatVersion is null or <= LibraryLayout.FormatVersion;
         _save.IsEnabled = _complete.IsEnabled = _addComment.IsEnabled = writable;
@@ -364,7 +442,8 @@ public sealed class TaskForm : UserControl
                     JournalChange.Reopened => T("Wieder geöffnet", "Reopened"),
                     _ => T("Gespeichert", "Saved"),
                 };
-                _history.Children.Add(Ui.Text($"{Formats.When(entry.Time)} · {entry.Device} · {what}"));
+                var file = LibraryLayout.IsAttachmentPath(entry.Path) ? $" · {LibraryLayout.NameOf(entry.Path!)}" : "";
+                _history.Children.Add(Ui.Text($"{Formats.When(entry.Time)} · {entry.Device} · {what}{file}"));
             }
         }
     }

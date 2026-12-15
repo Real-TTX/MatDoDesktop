@@ -479,7 +479,7 @@ public static class TaskService
     {
         ["Angelegt"] = "Created", ["Gespeichert"] = "Saved", ["Ansicht"] = "View", ["Erledigt"] = "Completed", ["Wieder geöffnet"] = "Reopened",
         ["Eingang angelegt"] = "Inbox created", ["In den Eingang übernommen"] = "Moved into the inbox", ["Mit der übergeordneten Aufgabe verschoben"] = "Moved with the parent task",
-        ["Kommentar hinzugefügt"] = "Comment added", ["Kommentar gelöscht"] = "Comment deleted",
+        ["Kommentar hinzugefügt"] = "Comment added", ["Kommentar gelöscht"] = "Comment deleted", ["Anhang hinzugefügt"] = "Attachment added", ["Anhang entfernt"] = "Attachment removed",
         ["Name"] = "Name", ["Beschreibung"] = "Description", ["Datum"] = "Date", ["Wiederholung"] = "Repeat", ["Frist"] = "Deadline", ["Priorität"] = "Priority",
         ["Labels"] = "Labels", ["Projekt"] = "Project", ["Abschnitt"] = "Section", ["Übergeordnete Aufgabe"] = "Parent task", ["Reihenfolge"] = "Order",
         ["Zuständig"] = "Assignee", ["Schlüsselwörter"] = "Keywords",

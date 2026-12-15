@@ -379,6 +379,23 @@ internal sealed class MatDoSource : ITaskSource
         return await SendOrQueueAsync(index, new QueuedChange { Method = "DELETE", Path = $"tasks/{task.Id}/comments/{commentId}", Answer = "task" }, local, cancellationToken);
     }
 
+    // MatDo's app API has no attachments yet (docs/ATTACHMENTS.md › MatDo server): the page says so, nothing is sent
+    public string? AttachmentsUnavailableReason => NoAttachments;
+
+    private static string NoAttachments => T("MatDo speichert noch keine Anhänge – Dateien hängst du in einer Ordner- oder NAS-Liste an.",
+        "MatDo does not store attachments yet – attach files in a folder or NAS list.");
+
+    public Task<IReadOnlyList<TaskAttachment>> AttachmentsAsync(string taskId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<TaskAttachment>>([]);
+
+    public Task<TaskAttachment> AddAttachmentAsync(LibraryIndex index, TaskItem task, string name, Stream content, CancellationToken cancellationToken)
+        => throw new BusinessException(NoAttachments);
+
+    public Task RemoveAttachmentAsync(LibraryIndex index, TaskAttachment attachment, CancellationToken cancellationToken)
+        => throw new BusinessException(NoAttachments);
+
+    public Task<string> LocalFileOfAsync(TaskAttachment attachment, CancellationToken cancellationToken)
+        => throw new BusinessException(NoAttachments);
+
     public Task<ListSettings> SaveSettingsAsync(LibraryIndex index, ListSettings settings, CancellationToken cancellationToken)
         => throw new BusinessException(T("Die Schlüsselwörter einer MatDo-Liste stellst du in MatDo ein (Einstellungen › Schlüsselwörter).", "You set the keywords of a MatDo list in MatDo (Settings › Keywords)."));
 

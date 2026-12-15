@@ -47,7 +47,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-today", "main-inbox", "main-upcoming", "main-project", "main-board", "main-board-drag", "main-board-drag-menu", "main-calendar", "main-calendar-week", "main-task", "main-task-comments", "main-task-history", "main-quick-add", "main-filters",
+        "main-today", "main-inbox", "main-upcoming", "main-project", "main-board", "main-board-drag", "main-board-drag-menu", "main-calendar", "main-calendar-week", "main-task", "main-task-comments", "main-task-attachments", "main-task-history", "main-quick-add", "main-filters",
         "main-label", "main-completed", "main-projects", "main-project-form", "main-labels", "main-label-form",
         "main-libraries", "main-library-form", "main-library-connection", "main-library-matdo", "quick-add-window",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
@@ -212,6 +212,19 @@ internal static class Snapshot
         Wait(SampleLibrary.CreateAsync(folder));
         LibraryService.Save(new LibraryInput { Name = T("Familie auf der NAS", "Family on the NAS"), Kind = LibraryKind.NetworkShare, ShareAddress = T(@"\\nas\familie\Aufgaben", @"\\nas\family\tasks"), UserName = "anna" });
         LibraryService.Save(new LibraryInput { Name = T("Firma", "Company"), Kind = LibraryKind.MatDo, ServerUrl = "https://do.example.com", Token = "mdo_snapshot", AccountName = "Anna Berger" });
+
+        // three attachments of the task whose page is drawn (docs/ATTACHMENTS.md)
+        var quote = TaskService.All().First(item => item.Content == T("Angebot für Becker schreiben", "Write the quote for Becker"));
+        var files = Path.Combine(AppPaths.DataDirectory, "Beispiel");
+        Directory.CreateDirectory(files);
+        var attachments = new[] { (T("Angebot Becker.pdf", "Quote Becker.pdf"), 188_416), (T("Aufmaß Werkstatt.jpg", "Workshop measurements.jpg"), 1_342_177), (T("Preisliste 2027.xlsx", "Price list 2027.xlsx"), 45_312) }
+            .Select(file =>
+            {
+                var path = Path.Combine(files, file.Item1);
+                File.WriteAllBytes(path, new byte[file.Item2]);
+                return path;
+            }).ToList();
+        Wait(AttachmentService.AddFilesAsync(quote, attachments));
     }
 
     private static void RenderMainWindow(string folder, string theme, SnapshotReport report)
@@ -277,6 +290,8 @@ internal static class Snapshot
         window.TaskForm.Tabs.SelectedIndex = 2;
         Shot("main-task-comments");
         window.TaskForm.Tabs.SelectedIndex = 3;
+        Shot("main-task-attachments", waitLonger: true);
+        window.TaskForm.Tabs.SelectedIndex = 4;
         Shot("main-task-history");
         window.GoBack();
 

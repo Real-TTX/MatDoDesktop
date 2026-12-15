@@ -30,11 +30,12 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     (`MatDoTests`: sign-in in the browser, feed full/incremental/deleted/full again, members of a team project, PATCH with only the changed fields,
     server check-offs, server quick add and parse marks, offline queue with clientId and temp ids, 401 signs the list out), MatCloud against
     `FakeCloud` (`CloudSyncTests`: list definitions without secrets, the cloud list mirrored both ways, tombstones, a lost push merged per field and
-    pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths), setup/autostart/updates (`PlatformTests`).
+    pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, MatCloud and MatDo lists take none), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
   - `tests/MatDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
     and checked off, sub-tasks fold, reorder, projects and labels made in their forms, filter and Erledigt, the quick add window, reminders, a
     read-only list, every page light/dark, About, no colour of its own; every test ends with no exception a handler threw on the dispatcher),
+    `AttachmentTests` (the tab Anhänge: chosen, dropped through the headless window, pasted, a program refused, opened, saved, removed after the question, the history names the files; a file another computer added shows),
     `TitleBarTests`, `LibrarySignInTests` (the MatDo form signs in in the browser against `FakeMatDo` – linked from MatDo.Tests –, „In MatDo
     öffnen“, a signed-out MatDo list says so).
   Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`). `SampleLibrary` (Core) makes the list "Privat" through the
@@ -71,9 +72,9 @@ src/MatDo.Core       (no UI) models, business layer (static classes), list files
   Files/              the format: LibraryLayout (PathOf a record with its project's name, SafeName, ShortId, folders), LibraryFiles (JSON options,
                       atomic writes, manifest), LibraryJournal (own file per device, whole lines, HistoryOf by id)
   Sources/            ITaskSource (Open/Scan/Poll, SaveAsync with the original = the base of a merge, Delete with sub-tasks, Complete/Reopen, Reorder,
-                      comments, settings, server quick add/parse, members, events RemoteChanged/SignedOut), FolderSource (folder, share, cloud folder;
+                      comments, settings, server quick add/parse, members, events RemoteChanged/SignedOut) + attachments (AttachmentsUnavailableReason, list/add/remove/LocalFileOf), FolderSource (folder, share, cloud folder;
                       files move with name/project/completion, a project's task folder follows its name, per-field merge when the file has another
-                      revision, inbox id `inbox`, a second inbox adopted), MatDoClient + MatDoSource (the app API, cursor feed, SSE events, PATCH with
+                      revision, inbox id `inbox`, a second inbox adopted, attachments in `Anhänge/<task id>/`), MatDoClient + MatDoSource (the app API, cursor feed, SSE events, PATCH with
                       only the changed fields, offline queue `queue.json` with clientId and `local-…` temp ids, 401 = signed out)
   Infrastructure/     LibraryIndex (records with path and stamp, settings, state; index.json per list on this computer), AppStore (matdo.db: the
                       lists with their protected secrets and sync state), AppPaths, AppInfo, AppClock, SettingsStore, TokenStore (DPAPI / Keychain),
@@ -84,11 +85,12 @@ src/MatDo.Core       (no UI) models, business layer (static classes), list files
                       QuickAddService (+ QuickAddDefaults, TaskFormat, ReminderService), LibraryService (CRUD of lists, open, scan, watch loop, MatDo
                       sign-in, EnsureCloudList, WebUrl/WebUrlOf), LibrarySession, CloudSyncService + CloudSyncItems (libraries) + CloudRecordMirror (the
                       records of the cloud list, mirror.json with the base of each record), HotkeyService, SampleLibrary, AccessPolicy, SettingsService,
-                      UpdateService, AutostartService, InstallService, InstallerOptions, MacAppBundle, Database, Format
+                      UpdateService, AutostartService, InstallService, InstallerOptions, MacAppBundle, Database, Format,
+                      AttachmentService + AttachmentRules (25 MB, 50 per task, no programs)
 src/MatDo            the app (Avalonia): App (start, single instance, setup, tray, reminders every 20 s, the global shortcut), MainWindow (title bar
                       with the list chooser, TaskSidebar, page host with history; keys Ctrl+1..5, Q / Ctrl+N quick add, Ctrl+, F5 Esc), Pages/
                       (TaskViewPage = Eingang/Heute/Demnächst/Projekt/Label with quick add and sections; a project in its view – list, TaskBoard or TaskCalendar, TaskForm (Aufgabe, Unteraufgaben, Kommentare,
-                      Verlauf), FiltersPage + CompletedPage, ProjectsPage + ProjectForm, LabelsPage + LabelForm, LibrariesPage + LibraryForm (MatDo:
+                      Anhänge (Controls/AttachmentPanel; files dropped on the page or pasted with Strg+V), Verlauf), FiltersPage + CompletedPage, ProjectsPage + ProjectForm, LabelsPage + LabelForm, LibrariesPage + LibraryForm (MatDo:
                       „Im Browser anmelden“, „In MatDo öffnen“), SettingsPage (Allgemein, Aufgaben (reminders, shortcut, keywords), MatCloud, Updates,
                       Erweitert), AboutPage), Controls/ (TaskSidebar, TaskList (rows, fold, drag, context menu), TaskBoard (Kanban: columns = sections, cards dragged or Alt+arrows), TaskDrag (a task in the hand: the card that follows the pointer, the line of its place, drops onto the menu – TaskDrops),
                       TaskCalendar (month/week, drag or Alt+arrows onto a day, the strip without a date), TaskMenu (+ QuickAddFlyouts: the quick add of
@@ -97,7 +99,7 @@ src/MatDo            the app (Avalonia): App (start, single instance, setup, tra
                       EntryList, DataTable, ListToolbar, ActionBar, FormFields, …), Dialogs/ (QuickAddWindow, ConfirmDialog, AskTextDialog, …), Tray/,
                       Setup/, SelfTest, Snapshot
 tests/                MatDo.Tests (FakeCloud, FakeMatDo), MatDo.UiTests (the parser's own tests and fixtures are MatDo.Domain's, in MatDo)
-docs/                 CONCEPT.md, FORMAT.md, MATDO-API.md, images/ (snapshots)
+docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, images/ (snapshots)
 ```
 
 ## Rules
@@ -152,3 +154,9 @@ docs/                 CONCEPT.md, FORMAT.md, MATDO-API.md, images/ (snapshots)
   its own project and a task already due today are no targets (`TaskDrops.Describe`). The list drags in every view that can be written: within
   its group = the order (projects, inbox), under another section's heading = that section (`MoveToSectionAsync`), under a day of Demnächst (or
   Heute) = that day; a group begins at the middle of its heading, so an empty day takes what lies under its heading.
+- **Attachments** (15.12.2026, [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md)): in a folder or NAS list the files of `Anhänge/<task id>/` are the attachments
+  of the task (no field in the record, so nothing to merge; a file put there by hand counts); written under `.tmp-…` and renamed, a journal line
+  `Anhang hinzugefügt` / `Anhang entfernt` with the file's path and the task's id (another computer's poll sees it and the open page refreshes); removed
+  and deleted with the task into the trash of the list. Limits in `AttachmentRules`: 25 MB per file, 50 per task, no programs or scripts (a program
+  put there by hand is listed, never opened). The MatCloud list and MatDo lists take none yet (`ITaskSource.AttachmentsUnavailableReason`): MatDo has
+  no attachments in its API, MatCloud's Drive is not open to `do`. Pasting uses Avalonia's clipboard (files, or a bitmap saved as PNG).
