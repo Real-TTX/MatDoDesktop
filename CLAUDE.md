@@ -11,7 +11,7 @@ after what it is – with `.thixdo/` (manifest, journals per device, trash): [do
 computer keeps an index (`index.json`) as a cache. A list lives in a **folder** here, on an **SMB share** (several computers at once), in the
 **MatCloud** (the account's one cloud list: a local folder in the format mirrored record by record) or on a **MatDo** server (its app API
 `/api/apps/v1`: [docs/MATDO-API.md](docs/MATDO-API.md), MatDo `docs/APP-API.md`). The concept: [docs/CONCEPT.md](docs/CONCEPT.md).
-**MatCloud** (sibling repository `../MatCloud`, app id `do`, contract 1.26.0). UI language German; code, comments and identifiers English.
+**MatCloud** (sibling repository `../MatCloud`, app id `do`, contract 1.26.0). UI in **German and English** (MatDesign docs/LANGUAGES.md, MatDo is its pilot): the system decides, the setting Sprache/Language (Allgemein) overrides it at the next start; code, comments and identifiers English.
 
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign), SQLite (Microsoft.Data.Sqlite, only the
 list of lists). Scaffolded from **MatBill** (itself from MatPhoto): setup, updates, autostart, tray, single instance, self test, snapshots, CI are
@@ -39,13 +39,14 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     öffnen“, a signed-out MatDo list says so).
   Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`). `SampleLibrary` (Core) makes the list "Privat" through the
   services and the quick add: tests, self test and snapshots use it.
-- **Snapshots:** `dotnet run --project src/MatDo -- --snapshot docs/images` draws every window headless (light, dark) from the sample list with the
+- **Snapshots:** `dotnet run --project src/MatDo -- --snapshot docs/images [--language en]` draws every window headless (light, dark) from the sample list with the
   pinned clock 09.12.2026 08:15, version 1.0.0, computer ANNA-PC. A new page: add it to `Snapshot.cs` (`ThemedPictures`).
 - `MatDo.exe --self-test <report>` checks the published (trimmed) program (JSON, SQLite, the sample list, the parser, MatDo's JSON, token store,
   shortcuts, every window); CI runs it after every Windows publish.
 - **The MatCloud contract** (`src/MatDo.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/MatDo.Core`. Collections: `libraries`, `projects`, `labels`, `tasks`, `settings`.
-- **MatDesktop** (`src/MatDo/MatDesktop/`, 0.5.1) is a COPY from MatDesign: never edit it here (the sidebar is our own `Controls/TaskSidebar`).
+- **Texts: German and English.** Every text a person reads is a pair, German first: `T("Speichern", "Save")` / `F("{0} Aufgaben", "{0} tasks", n)` in `src/MatDo` (global static using of `MatDesktop.MatLanguage`), the same in `src/MatDo.Core` (`CoreLanguage`, reads the UI culture), `{mat:T Speichern, Save}` in AXAML. `App.ApplyLanguage` (in `App.Initialize`, from `AppSettings.Language`) sets the cultures of the process and `Languages.Current` of the domain; `Program.Main` starts with `MatRestart.WaitForPrevious`. Data stays German: folder and file names of a list, the stored name of the inbox (`ProjectService.NameOf` shows it), journal summaries (`TaskService.SummaryText` shows the known ones in English). Never change the German text of a pair without the tests (they read German: `GermanTexts` pins the culture in both test projects); `LanguageTests` opens every page in English and fails for a German word. Snapshots: `--language en` draws them in English (German without it); the self test runs in German.
+- **MatDesktop** (`src/MatDo/MatDesktop/`, 0.6.0) is a COPY from MatDesign: never edit it here (the sidebar is our own `Controls/TaskSidebar`).
   The menu of the program on macOS (MatAppMenu: `DisableDefaultApplicationMenuItems = true` in the `MacOSPlatformOptions` of `Program.BuildAvaloniaApp` – not `UseMatAppMenu()`, which those options would undo – and `MatAppMenu.Install` in `App.Initialize`): „Über MatDo“ opens the About page, „Einstellungen …“ (⌘,) the settings page (both through `ShowMainWindow`, also when the window is hidden); „MatDo beenden“ (⌘Q) = `ExitApplication`, the tray's Beenden.
 - **The domain is the package MatDo.Domain** (MatDo's repository, `src/MatDo.Domain`; MatDesign `docs/DOMAIN-PACKAGES.md`): the parser (`QuickAddParser`,
   `Recurrence`, `KeywordKind` – `MatDo.Domain.Parsing`), the dates and texts (`Dates`, `Text`, `Languages` – `MatDo.Domain.Texts`), the records of the format

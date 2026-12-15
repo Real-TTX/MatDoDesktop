@@ -41,7 +41,7 @@ internal sealed class TaskList : UserControl
     {
         _scroll.Content = _rows;
         Content = _scroll;
-        AutomationProperties.SetName(this, "Aufgaben");
+        AutomationProperties.SetName(this, T("Aufgaben", "Tasks"));
     }
 
     /// <summary>Where errors and confirmations go.</summary>
@@ -201,7 +201,7 @@ internal sealed class TaskList : UserControl
         var text = new TextBlock { Text = group.Title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var count = new TextBlock { Text = group.Rows.Count > 0 ? group.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "", Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
         var line = new DockPanel { Margin = new Thickness(0, 18, 0, 4), Tag = "heading" };
-        if (group.Title == "Überfällig")
+        if (group.Title == T("Überfällig", "Overdue"))
         {
             text.Use(TextBlock.ForegroundProperty, "Mat.DangerText");
         }
@@ -209,13 +209,13 @@ internal sealed class TaskList : UserControl
         if (group.Section is { } section && Sections is { } actions)
         {
             var more = new Button { Content = new MatIcon { Icon = "more-horizontal", Size = 16 }, Padding = new Thickness(4) }.Themed("MatButton.Icon");
-            AutomationProperties.SetName(more, $"Abschnitt „{section.Name}“");
+            AutomationProperties.SetName(more, F("Abschnitt „{0}“", "Section “{0}”", section.Name));
             var menu = new MenuFlyout();
-            menu.Items.Add(MenuItem("Umbenennen …", "edit", () => actions.Rename(section)));
-            menu.Items.Add(MenuItem("Nach oben", "arrow-up", () => actions.Move(section, -1)));
-            menu.Items.Add(MenuItem("Nach unten", "arrow-down", () => actions.Move(section, 1)));
+            menu.Items.Add(MenuItem(T("Umbenennen …", "Rename …"), "edit", () => actions.Rename(section)));
+            menu.Items.Add(MenuItem(T("Nach oben", "Move up"), "arrow-up", () => actions.Move(section, -1)));
+            menu.Items.Add(MenuItem(T("Nach unten", "Move down"), "arrow-down", () => actions.Move(section, 1)));
             menu.Items.Add(new Separator());
-            menu.Items.Add(MenuItem("Abschnitt löschen …", "trash", () => actions.Delete(section)));
+            menu.Items.Add(MenuItem(T("Abschnitt löschen …", "Delete section …"), "trash", () => actions.Delete(section)));
             more.Flyout = menu;
             line.Children.Add(Ui.Docked(more, Dock.Right));
         }
@@ -245,7 +245,7 @@ internal sealed class TaskList : UserControl
             {
                 var isFolded = _folded.Contains(task.Id);
                 fold.Content = new MatIcon { Icon = isFolded ? "chevron-right" : "chevron-down", Size = 14 };
-                AutomationProperties.SetName(fold, isFolded ? $"Unteraufgaben von „{task.Content}“ zeigen" : $"Unteraufgaben von „{task.Content}“ einklappen");
+                AutomationProperties.SetName(fold, isFolded ? F("Unteraufgaben von „{0}“ zeigen", "Show sub-tasks of “{0}”", task.Content) : F("Unteraufgaben von „{0}“ einklappen", "Collapse sub-tasks of “{0}”", task.Content));
             }
         }
     }
@@ -271,17 +271,17 @@ internal sealed class TaskList : UserControl
             menu.Items.Clear();
             var today = AppClock.Today;
             var writable = LibraryService.CanWrite;
-            menu.Items.Add(MenuItem("Öffnen", "edit", () =>
+            menu.Items.Add(MenuItem(T("Öffnen", "Open"), "edit", () =>
             {
                 Opened?.Invoke(this, task);
                 return Task.CompletedTask;
             }));
             menu.Items.Add(new Separator());
-            menu.Items.Add(MenuItem("Heute", "calendar", () => RunAsync(() => TaskService.SetDueAsync(task, today)), writable));
-            menu.Items.Add(MenuItem("Morgen", "sun", () => RunAsync(() => TaskService.SetDueAsync(task, today.AddDays(1))), writable));
-            menu.Items.Add(MenuItem("Nächste Woche", "arrow-right", () => RunAsync(() => TaskService.SetDueAsync(task, NextMonday(today))), writable));
-            menu.Items.Add(MenuItem("Kein Datum", "x", () => RunAsync(() => TaskService.SetDueAsync(task, null)), writable));
-            var priority = new MenuItem { Header = "Priorität", Icon = new MatIcon { Icon = "alert", Size = 16 }, IsEnabled = writable };
+            menu.Items.Add(MenuItem(T("Heute", "Today"), "calendar", () => RunAsync(() => TaskService.SetDueAsync(task, today)), writable));
+            menu.Items.Add(MenuItem(T("Morgen", "Tomorrow"), "sun", () => RunAsync(() => TaskService.SetDueAsync(task, today.AddDays(1))), writable));
+            menu.Items.Add(MenuItem(T("Nächste Woche", "Next week"), "arrow-right", () => RunAsync(() => TaskService.SetDueAsync(task, NextMonday(today))), writable));
+            menu.Items.Add(MenuItem(T("Kein Datum", "No date"), "x", () => RunAsync(() => TaskService.SetDueAsync(task, null)), writable));
+            var priority = new MenuItem { Header = T("Priorität", "Priority"), Icon = new MatIcon { Icon = "alert", Size = 16 }, IsEnabled = writable };
             for (var level = 1; level <= 4; level++)
             {
                 var chosen = level;
@@ -291,7 +291,7 @@ internal sealed class TaskList : UserControl
             }
 
             menu.Items.Add(priority);
-            var move = new MenuItem { Header = "Verschieben nach", Icon = new MatIcon { Icon = "folder", Size = 16 }, IsEnabled = writable };
+            var move = new MenuItem { Header = T("Verschieben nach", "Move to"), Icon = new MatIcon { Icon = "folder", Size = 16 }, IsEnabled = writable };
             foreach (var project in ProjectService.Targets())
             {
                 var target = project;
@@ -306,7 +306,7 @@ internal sealed class TaskList : UserControl
 
             menu.Items.Add(move);
             menu.Items.Add(new Separator());
-            menu.Items.Add(MenuItem("Löschen …", "trash", () => DeleteAsync(task), writable && !AccessPolicy.IsDeleteDisabled));
+            menu.Items.Add(MenuItem(T("Löschen …", "Delete …"), "trash", () => DeleteAsync(task), writable && !AccessPolicy.IsDeleteDisabled));
         };
         menu.Items.Add(new MenuItem { Header = "…" });
         return menu;
@@ -360,17 +360,17 @@ internal sealed class TaskList : UserControl
         TaskItem? result = null;
         if (await RunAsync(async () => result = done ? await TaskService.ReopenAsync(task) : await TaskService.CompleteAsync(task)) && result is not null && Message is not null)
         {
-            Message.Show(done ? $"„{task.Content}“ ist wieder offen."
-                : result.IsCompleted ? $"„{task.Content}“ ist erledigt."
-                : $"„{task.Content}“ ist erledigt – nächster Termin {TaskFormat.Due(result, AppClock.Today)}.", InfoSeverity.Success);
+            Message.Show(done ? F("„{0}“ ist wieder offen.", "“{0}” is open again.", task.Content)
+                : result.IsCompleted ? F("„{0}“ ist erledigt.", "“{0}” is completed.", task.Content)
+                : F("„{0}“ ist erledigt – nächster Termin {1}.", "“{0}” is completed – next date {1}.", task.Content, TaskFormat.Due(result, AppClock.Today)), InfoSeverity.Success);
         }
     }
 
     private async Task DeleteAsync(TaskItem task)
     {
         var children = TaskRules.DescendantsOf(task.Id, TaskService.All()).Count;
-        if (await ConfirmDialog.AskAsync(Ui.WindowOf(this), $"„{task.Content}“ löschen?",
-                children > 0 ? $"Die Aufgabe und ihre {children} Unteraufgaben kommen in den Papierkorb der Liste." : "Die Aufgabe kommt in den Papierkorb der Liste.", "Löschen", isDestructive: true))
+        if (await ConfirmDialog.AskAsync(Ui.WindowOf(this), F("„{0}“ löschen?", "Delete “{0}”?", task.Content),
+                children > 0 ? F("Die Aufgabe und ihre {0} Unteraufgaben kommen in den Papierkorb der Liste.", "The task and its {0} sub-tasks go to the list’s trash.", children) : T("Die Aufgabe kommt in den Papierkorb der Liste.", "The task goes to the list’s trash."), T("Löschen", "Delete"), isDestructive: true))
         {
             await RunAsync(() => TaskService.DeleteAsync(task));
         }
@@ -514,12 +514,12 @@ internal sealed class TaskList : UserControl
         {
             if (await RunAsync(() => TaskService.ScheduleOnAsync(task, day)))
             {
-                Message?.Show($"„{task.Content}“ ist jetzt am {Dates.Short(day)}.", InfoSeverity.Success);
+                Message?.Show(F("„{0}“ ist jetzt am {1}.", "“{0}” is now on {1}.", task.Content, Dates.Short(day)), InfoSeverity.Success);
             }
         }
         else if (await RunAsync(() => TaskService.MoveToSectionAsync(task, place.Group.Section?.Id, ids)))
         {
-            Message?.Show($"„{task.Content}“ ist jetzt in „{place.Hint}“.", InfoSeverity.Success);
+            Message?.Show(F("„{0}“ ist jetzt in „{1}“.", "“{0}” is now in “{1}”.", task.Content, place.Hint), InfoSeverity.Success);
         }
 
         Ui.Post(() => RowOf(task.Id)?.Focus());

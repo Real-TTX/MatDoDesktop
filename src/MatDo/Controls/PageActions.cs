@@ -36,7 +36,7 @@ internal static class PageActions
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            message.Show($"Das ging nicht: {exception.Message}", InfoSeverity.Error);
+            message.Show(F("Das ging nicht: {0}", "That didn’t work: {0}", exception.Message), InfoSeverity.Error);
         }
 
         return false;

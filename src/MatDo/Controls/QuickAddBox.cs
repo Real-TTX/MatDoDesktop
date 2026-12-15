@@ -23,20 +23,20 @@ internal sealed class QuickAddBox : UserControl
 {
     private readonly TextBox _box = new()
     {
-        Watermark = "Aufgabe hinzufügen – z. B. „Rasen mähen morgen 17 Uhr #Haus @draußen p2“",
+        Watermark = T("Aufgabe hinzufügen – z. B. „Rasen mähen morgen 17 Uhr #Haus @draußen p2“", "Add a task – e.g. “Mow the lawn tomorrow 5pm #Home @outside p2”"),
         AcceptsReturn = false,
     };
 
     private readonly MarksLayer _marks;
     private readonly WrapPanel _chips = new() { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 2, Margin = new Thickness(2, 6, 0, 0), IsVisible = false };
-    private readonly Button _add = Ui.Button("plus", "Hinzufügen", "MatButton.Primary");
+    private readonly Button _add = Ui.Button("plus", T("Hinzufügen", "Add"), "MatButton.Primary");
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private int _parseRun;
 
     public QuickAddBox()
     {
         _marks = new MarksLayer(_box);
-        AutomationProperties.SetName(_box, "Neue Aufgabe");
+        AutomationProperties.SetName(_box, T("Neue Aufgabe", "New task"));
         _box.KeyDown += async (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -139,8 +139,10 @@ internal sealed class QuickAddBox : UserControl
             Add("refresh", Recurrence.Describe(rule), "Mat.SuccessText");
         }
 
-        if (preview.ProjectName is { } project)
+        if (preview.ProjectName is { } named)
         {
+            // the inbox by either of its names is shown in the language of the program
+            var project = named.Equals("Eingang", StringComparison.OrdinalIgnoreCase) || named.Equals("Inbox", StringComparison.OrdinalIgnoreCase) ? T("Eingang", "Inbox") : named;
             Add("folder", preview.SectionName is { } section ? $"{project} / {section}" : project, "Mat.InfoText");
         }
         else if (preview.SectionName is { } section)
@@ -160,12 +162,12 @@ internal sealed class QuickAddBox : UserControl
 
         if (preview.DeadlineDate is { } deadline)
         {
-            Add("alert", "Frist " + Dates.Relative(deadline, today), "Mat.DangerText");
+            Add("alert", T("Frist ", "Deadline ") + Dates.Relative(deadline, today), "Mat.DangerText");
         }
 
         if (preview.Description is { Length: > 0 })
         {
-            Add("align-left", "Beschreibung", "Mat.AccentText");
+            Add("align-left", T("Beschreibung", "Description"), "Mat.AccentText");
         }
 
         _chips.IsVisible = _chips.Children.Count > 0;

@@ -109,19 +109,19 @@ internal sealed class TrayIcon : IDisposable
     {
         var status = LibraryService.Status;
         _menu.State = State;
-        _menu.TooltipText = LibraryService.Current is { } current ? $"{current.Name} – {status.Message}" : "Aufgaben";
+        _menu.TooltipText = LibraryService.Current is { } current ? $"{current.Name} – {status.Message}" : T("Aufgaben", "Tasks");
         _menu.InstallUpdate = _updateAvailable ? () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.UpdatesTab)) : null;
         _menu.ClearOwn();
-        _menu.AddOwn("Neue Aufgabe …", () => _app.ShowQuickAdd(), enabled: LibraryService.CanWrite);
+        _menu.AddOwn(T("Neue Aufgabe …", "New task …"), () => _app.ShowQuickAdd(), enabled: LibraryService.CanWrite);
         var today = TaskService.CountToday();
-        _menu.AddOwn(today == 0 ? "Heute: nichts offen" : $"Heute ({today}) …", () => _app.ShowMainWindow(window => window.ShowToday()));
+        _menu.AddOwn(today == 0 ? T("Heute: nichts offen", "Today: nothing open") : F("Heute ({0}) …", "Today ({0}) …", today), () => _app.ShowMainWindow(window => window.ShowToday()));
         _menu.AddOwnSeparator();
 
         var libraries = LibraryService.List().OrderBy(library => library.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        _menu.AddOwn("Liste", null, enabled: false);
+        _menu.AddOwn(T("Liste", "List"), null, enabled: false);
         if (libraries.Count == 0)
         {
-            _menu.AddOwn("   Noch keine Liste", null, enabled: false);
+            _menu.AddOwn(T("   Noch keine Liste", "   No list yet"), null, enabled: false);
         }
 
         foreach (var library in libraries.Take(LibrariesInMenu))
@@ -131,7 +131,7 @@ internal sealed class TrayIcon : IDisposable
             _menu.AddOwn($"{mark}{MenuName(library.Name)}", () => _ = OpenAsync(id));
         }
 
-        _menu.AddOwn("Neu einlesen", () => _ = ScanAsync(), enabled: status.State is LibraryState.Ready or LibraryState.Offline);
+        _menu.AddOwn(T("Neu einlesen", "Rescan"), () => _ = ScanAsync(), enabled: status.State is LibraryState.Ready or LibraryState.Offline);
     }
 
     private async Task OpenAsync(Guid id)

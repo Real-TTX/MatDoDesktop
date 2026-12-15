@@ -21,17 +21,17 @@ namespace MatDo.Pages;
 /// </summary>
 public sealed class TaskForm : UserControl
 {
-    private readonly PageFrame _frame = new("Neue Aufgabe");
+    private readonly PageFrame _frame = new(T("Neue Aufgabe", "New task"));
     private readonly FormFields _fields = new();
     private readonly TabControl _tabs = new();
-    private readonly TabItem _taskTab = new() { Header = "Aufgabe" };
-    private readonly TabItem _childrenTab = new() { Header = "Unteraufgaben" };
-    private readonly TabItem _commentsTab = new() { Header = "Kommentare" };
-    private readonly TabItem _historyTab = new() { Header = "Verlauf" };
+    private readonly TabItem _taskTab = new() { Header = T("Aufgabe", "Task") };
+    private readonly TabItem _childrenTab = new() { Header = T("Unteraufgaben", "Sub-tasks") };
+    private readonly TabItem _commentsTab = new() { Header = T("Kommentare", "Comments") };
+    private readonly TabItem _historyTab = new() { Header = T("Verlauf", "History") };
     private readonly TextBox _content = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox _description = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80 };
     private readonly DuePanel _due = new();
-    private readonly CalendarDatePicker _deadline = new() { Watermark = "Keine Frist", SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd.MM.yyyy", MinWidth = 160 };
+    private readonly CalendarDatePicker _deadline = new() { Watermark = T("Keine Frist", "No deadline"), SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern, MinWidth = 160 };
     private readonly ComboBox _priority = new() { MinWidth = 200 };
     private readonly WrapPanel _labels = new() { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 4 };
     private readonly ComboBox _project = new() { MinWidth = 260 };
@@ -42,22 +42,22 @@ public sealed class TaskForm : UserControl
     private readonly TaskList _children = new();
     private readonly QuickAddBox _addChild = new();
     private readonly StackPanel _comments = new() { Spacing = 10 };
-    private readonly TextBox _comment = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, Watermark = "Kommentar schreiben …" };
-    private readonly Button _addComment = Ui.Button("comment", "Kommentar hinzufügen");
+    private readonly TextBox _comment = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, Watermark = T("Kommentar schreiben …", "Write a comment …") };
+    private readonly Button _addComment = Ui.Button("comment", T("Kommentar hinzufügen", "Add comment"));
     private readonly StackPanel _history = new() { Spacing = 6 };
-    private readonly Button _save = Ui.Button("save", "Speichern", "MatButton.Primary");
-    private readonly Button _back = Ui.Button("back", "Zurück");
-    private readonly Button _complete = Ui.Button("check", "Erledigen");
-    private readonly Button _openInMatDo = Ui.Button("external", "In MatDo öffnen");
-    private readonly Button _delete = Ui.Button("trash", "Löschen", "MatButton.Danger");
+    private readonly Button _save = Ui.Button("save", T("Speichern", "Save"), "MatButton.Primary");
+    private readonly Button _back = Ui.Button("back", T("Zurück", "Back"));
+    private readonly Button _complete = Ui.Button("check", T("Erledigen", "Complete"));
+    private readonly Button _openInMatDo = Ui.Button("external", T("In MatDo öffnen", "Open in MatDo"));
+    private readonly Button _delete = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
     private TaskItem _task = new();
     private TaskItem? _original;
     private bool _loading;
 
     public TaskForm()
     {
-        foreach (var (control, name) in new (Control, string)[] { (_content, "Titel"), (_description, "Beschreibung"), (_deadline, "Frist"), (_priority, "Priorität"),
-                     (_project, "Projekt"), (_section, "Abschnitt"), (_parent, "Übergeordnete Aufgabe"), (_assignee, "Zuständig"), (_comment, "Kommentar") })
+        foreach (var (control, name) in new (Control, string)[] { (_content, T("Titel", "Title")), (_description, T("Beschreibung", "Description")), (_deadline, T("Frist", "Deadline")), (_priority, T("Priorität", "Priority")),
+                     (_project, T("Projekt", "Project")), (_section, T("Abschnitt", "Section")), (_parent, T("Übergeordnete Aufgabe", "Parent task")), (_assignee, T("Zuständig", "Assignee")), (_comment, T("Kommentar", "Comment")) })
         {
             AutomationProperties.SetName(control, name);
         }
@@ -72,23 +72,23 @@ public sealed class TaskForm : UserControl
                 _ = FillAssigneesAsync(null);
             }
         };
-        var clearDeadline = Ui.Button("x", "Keine Frist");
+        var clearDeadline = Ui.Button("x", T("Keine Frist", "No deadline"));
         clearDeadline.Click += (_, _) => _deadline.SelectedDate = null;
-        _assigneeField = _fields.Add(nameof(TaskItem.AssigneeId), "Zuständig", _assignee, "Nur in Team-Projekten von MatDo.", _taskTab);
+        _assigneeField = _fields.Add(nameof(TaskItem.AssigneeId), T("Zuständig", "Assignee"), _assignee, T("Nur in Team-Projekten von MatDo.", "Only in MatDo team projects."), _taskTab);
         _taskTab.Content = PageFrame.FormBody(new StackPanel
         {
             Spacing = 4,
             Children =
             {
-                _fields.Add(nameof(TaskItem.Content), "Titel", _content, tab: _taskTab),
-                _fields.Add(nameof(TaskItem.Description), "Beschreibung", _description, tab: _taskTab),
-                _fields.Add(nameof(TaskItem.DueDate), "Datum", _due, tab: _taskTab),
+                _fields.Add(nameof(TaskItem.Content), T("Titel", "Title"), _content, tab: _taskTab),
+                _fields.Add(nameof(TaskItem.Description), T("Beschreibung", "Description"), _description, tab: _taskTab),
+                _fields.Add(nameof(TaskItem.DueDate), T("Datum", "Date"), _due, tab: _taskTab),
                 FormFields.Pair(
-                    _fields.Add(nameof(TaskItem.DeadlineDate), "Frist", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _deadline, clearDeadline } }, tab: _taskTab),
-                    _fields.Add(nameof(TaskItem.Priority), "Priorität", _priority, tab: _taskTab)),
+                    _fields.Add(nameof(TaskItem.DeadlineDate), T("Frist", "Deadline"), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _deadline, clearDeadline } }, tab: _taskTab),
+                    _fields.Add(nameof(TaskItem.Priority), T("Priorität", "Priority"), _priority, tab: _taskTab)),
                 _fields.Add(nameof(TaskItem.Labels), "Labels", _labels, tab: _taskTab),
-                FormFields.Pair(_fields.Add(nameof(TaskItem.ProjectId), "Projekt", _project, tab: _taskTab), _fields.Add(nameof(TaskItem.SectionId), "Abschnitt", _section, tab: _taskTab)),
-                FormFields.Pair(_fields.Add(nameof(TaskItem.ParentId), "Unteraufgabe von", _parent, tab: _taskTab), _assigneeField),
+                FormFields.Pair(_fields.Add(nameof(TaskItem.ProjectId), T("Projekt", "Project"), _project, tab: _taskTab), _fields.Add(nameof(TaskItem.SectionId), T("Abschnitt", "Section"), _section, tab: _taskTab)),
+                FormFields.Pair(_fields.Add(nameof(TaskItem.ParentId), T("Unteraufgabe von", "Sub-task of"), _parent, tab: _taskTab), _assigneeField),
             },
         }, 820);
         _fields.Register("DueTime", _fields.Find(nameof(TaskItem.DueDate))!, _taskTab);
@@ -98,7 +98,7 @@ public sealed class TaskForm : UserControl
         _children.Opened += (_, task) => Ui.MainOf(this)?.ShowTaskForm(task.Id);
         _children.Changed += (_, _) => FillChildren();
         _addChild.Message = _frame.Message;
-        _addChild.Box.Watermark = "Unteraufgabe hinzufügen …";
+        _addChild.Box.Watermark = T("Unteraufgabe hinzufügen …", "Add sub-task …");
         _addChild.Added += (_, _) => FillChildren();
         _childrenTab.Content = new DockPanel { Children = { Ui.Docked(_addChild, Dock.Top), _children } };
         _children.Margin = new Thickness(0, 12, 0, 0);
@@ -107,7 +107,7 @@ public sealed class TaskForm : UserControl
         _commentsTab.Content = PageFrame.FormBody(new StackPanel
         {
             Spacing = 12,
-            Children = { _comments, _fields.Add("Comment", "Neuer Kommentar", _comment, tab: _commentsTab), _addComment },
+            Children = { _comments, _fields.Add("Comment", T("Neuer Kommentar", "New comment"), _comment, tab: _commentsTab), _addComment },
         });
         _historyTab.Content = PageFrame.FormBody(_history);
 
@@ -170,7 +170,7 @@ public sealed class TaskForm : UserControl
         _original = id is null ? null : TaskService.Find(id);
         _task = _original ?? TaskService.New(defaults);
         var isNew = _original is null;
-        _frame.TitleText.Text = isNew ? "Neue Aufgabe" : _task.Content;
+        _frame.TitleText.Text = isNew ? T("Neue Aufgabe", "New task") : _task.Content;
         _frame.Subtitle = isNew ? "" : Subtitle(_task);
         _content.Text = _task.Content;
         _description.Text = _task.Description ?? "";
@@ -187,7 +187,7 @@ public sealed class TaskForm : UserControl
 
         if (_labels.Children.Count == 0)
         {
-            _labels.Children.Add(Ui.Text("Noch kein Label – lege eines unter Filter & Labels an, oder schreib @label in die Schnelleingabe.", "MatText.Muted"));
+            _labels.Children.Add(Ui.Text(T("Noch kein Label – lege eines unter Filter & Labels an, oder schreib @label in die Schnelleingabe.", "No label yet – create one under Filters & labels, or type @label in quick add."), "MatText.Muted"));
         }
 
         var projects = ProjectService.Targets().Concat(ProjectService.List(archived: true)).ToList();
@@ -220,7 +220,7 @@ public sealed class TaskForm : UserControl
         }
         else if (_task.FormatVersion > LibraryLayout.FormatVersion)
         {
-            _frame.Message.Show("Diese Aufgabe stammt von einer neueren MatDo-Version und wird nur gelesen.", InfoSeverity.Warning);
+            _frame.Message.Show(T("Diese Aufgabe stammt von einer neueren MatDo-Version und wird nur gelesen.", "This task comes from a newer MatDo version and is read only."), InfoSeverity.Warning);
         }
     }
 
@@ -234,20 +234,20 @@ public sealed class TaskForm : UserControl
 
         if (task.IsCompleted && task.CompletedAt is { } done)
         {
-            parts.Add($"erledigt {Formats.When(done)}");
+            parts.Add(F("erledigt {0}", "completed {0}", Formats.When(done)));
         }
         else if (task.DueDate is not null)
         {
             parts.Add(TaskFormat.Due(task, AppClock.Today));
         }
 
-        parts.Add($"angelegt {Formats.When(task.CreatedAt)}");
+        parts.Add(F("angelegt {0}", "created {0}", Formats.When(task.CreatedAt)));
         return string.Join(" · ", parts);
     }
 
     private void SetCompleteLabel()
     {
-        var text = _task.IsCompleted ? "Wieder öffnen" : "Erledigen";
+        var text = _task.IsCompleted ? T("Wieder öffnen", "Reopen") : T("Erledigen", "Complete");
         _complete.Content = new IconLabel { Icon = _task.IsCompleted ? "undo" : "check", Text = text };
         AutomationProperties.SetName(_complete, text);
     }
@@ -257,7 +257,7 @@ public sealed class TaskForm : UserControl
     private void FillSections(string? selected)
     {
         var project = ProjectService.Find(SelectedProject);
-        var items = new List<ComboBoxItem> { new() { Content = "Ohne Abschnitt", Tag = "" } };
+        var items = new List<ComboBoxItem> { new() { Content = T("Ohne Abschnitt", "No section"), Tag = "" } };
         items.AddRange(project?.Sections.OrderBy(section => section.SortOrder).Select(section => new ComboBoxItem { Content = section.Name, Tag = section.Id }) ?? []);
         _section.ItemsSource = items;
         _section.SelectedItem = items.FirstOrDefault(item => (string)item.Tag! == (selected ?? "")) ?? items[0];
@@ -267,7 +267,7 @@ public sealed class TaskForm : UserControl
     {
         var projectId = SelectedProject;
         var excluded = _task.Id.Length == 0 ? new HashSet<string>() : TaskRules.DescendantsOf(_task.Id, TaskService.All()).Select(task => task.Id).Append(_task.Id).ToHashSet(StringComparer.Ordinal);
-        var items = new List<ComboBoxItem> { new() { Content = "Keine (oberste Ebene)", Tag = "" } };
+        var items = new List<ComboBoxItem> { new() { Content = T("Keine (oberste Ebene)", "None (top level)"), Tag = "" } };
         items.AddRange(TaskService.Open().Where(task => task.ProjectId == projectId && !excluded.Contains(task.Id))
             .OrderBy(task => task.Content, StringComparer.CurrentCultureIgnoreCase).Select(task => new ComboBoxItem { Content = task.Content, Tag = task.Id }));
         _parent.ItemsSource = items;
@@ -285,7 +285,7 @@ public sealed class TaskForm : UserControl
         }
 
         var members = await TaskService.MembersAsync(project.Id);
-        var items = new List<ComboBoxItem> { new() { Content = "Niemand", Tag = "" } };
+        var items = new List<ComboBoxItem> { new() { Content = T("Niemand", "Nobody"), Tag = "" } };
         items.AddRange(members.Select(member => new ComboBoxItem { Content = member.Name, Tag = member.Id }));
         _assignee.ItemsSource = items;
         _assignee.SelectedItem = items.FirstOrDefault(item => (string)item.Tag! == (selected ?? "")) ?? items[0];
@@ -301,7 +301,7 @@ public sealed class TaskForm : UserControl
         var children = TaskService.All().Where(task => task.ParentId == _task.Id).ToList();
         var nested = TaskService.Tree(TaskRules.DescendantsOf(_task.Id, TaskService.All()).ToList());
         _children.Show(nested);
-        _childrenTab.Header = children.Count == 0 ? "Unteraufgaben" : $"Unteraufgaben ({children.Count(task => !task.IsCompleted)}/{children.Count})";
+        _childrenTab.Header = children.Count == 0 ? T("Unteraufgaben", "Sub-tasks") : F("Unteraufgaben ({0}/{1})", "Sub-tasks ({0}/{1})", children.Count(task => !task.IsCompleted), children.Count);
     }
 
     private void FillComments()
@@ -311,7 +311,7 @@ public sealed class TaskForm : UserControl
         foreach (var comment in task.Comments.OrderBy(comment => comment.CreatedAt))
         {
             var remove = new Button { Content = new MatIcon { Icon = "trash", Size = 14 }, Padding = new Thickness(4), IsEnabled = LibraryService.CanWrite }.Themed("MatButton.Icon");
-            AutomationProperties.SetName(remove, "Kommentar löschen");
+            AutomationProperties.SetName(remove, T("Kommentar löschen", "Delete comment"));
             var id = comment.Id;
             remove.Click += async (_, _) =>
             {
@@ -326,43 +326,43 @@ public sealed class TaskForm : UserControl
 
         if (task.Comments.Count == 0)
         {
-            _comments.Children.Add(Ui.Text("Noch kein Kommentar.", "MatText.Muted"));
+            _comments.Children.Add(Ui.Text(T("Noch kein Kommentar.", "No comment yet."), "MatText.Muted"));
         }
 
-        _commentsTab.Header = task.Comments.Count == 0 ? "Kommentare" : $"Kommentare ({task.Comments.Count})";
+        _commentsTab.Header = task.Comments.Count == 0 ? T("Kommentare", "Comments") : F("Kommentare ({0})", "Comments ({0})", task.Comments.Count);
     }
 
     private void FillHistory()
     {
         _history.Children.Clear();
         var task = TaskService.Find(_task.Id) ?? _task;
-        _history.Children.Add(FormFields.Section("Erledigt", isFirst: true));
+        _history.Children.Add(FormFields.Section(T("Erledigt", "Completed"), isFirst: true));
         foreach (var completion in task.Completions)
         {
-            var line = $"{Formats.When(completion.At)} von {completion.By}"
-                       + (completion.DueDate is { } due ? $" · fällig {due.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)}" : "")
-                       + (completion.NextDue is { } next ? $" → nächster Termin {next.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)}" : "");
+            var line = F("{0} von {1}", "{0} by {1}", Formats.When(completion.At), completion.By)
+                       + (completion.DueDate is { } due ? F(" · fällig {0}", " · due {0}", due.ToString("d", CultureInfo.CurrentCulture)) : "")
+                       + (completion.NextDue is { } next ? F(" → nächster Termin {0}", " → next date {0}", next.ToString("d", CultureInfo.CurrentCulture)) : "");
             _history.Children.Add(Ui.Text(line));
         }
 
         if (task.Completions.Count == 0)
         {
-            _history.Children.Add(Ui.Text("Noch nie erledigt.", "MatText.Muted"));
+            _history.Children.Add(Ui.Text(T("Noch nie erledigt.", "Never completed yet."), "MatText.Muted"));
         }
 
         var journal = TaskService.HistoryOf(task);
         if (journal.Count > 0)
         {
-            _history.Children.Add(FormFields.Section("Änderungen"));
+            _history.Children.Add(FormFields.Section(T("Änderungen", "Changes")));
             foreach (var entry in journal.OrderByDescending(entry => entry.Time).Take(100))
             {
-                var what = entry.Summary ?? entry.Change switch
+                var what = entry.Summary is { } summary ? TaskService.SummaryText(summary) : entry.Change switch
                 {
-                    JournalChange.Moved => $"Verschoben nach {entry.Path}",
-                    JournalChange.Deleted => "Gelöscht",
-                    JournalChange.Completed => "Erledigt",
-                    JournalChange.Reopened => "Wieder geöffnet",
-                    _ => "Gespeichert",
+                    JournalChange.Moved => F("Verschoben nach {0}", "Moved to {0}", entry.Path),
+                    JournalChange.Deleted => T("Gelöscht", "Deleted"),
+                    JournalChange.Completed => T("Erledigt", "Completed"),
+                    JournalChange.Reopened => T("Wieder geöffnet", "Reopened"),
+                    _ => T("Gespeichert", "Saved"),
                 };
                 _history.Children.Add(Ui.Text($"{Formats.When(entry.Time)} · {entry.Device} · {what}"));
             }
@@ -426,7 +426,7 @@ public sealed class TaskForm : UserControl
             {
                 // a repeating task stays: the page shows its next date
                 Load(result.Id);
-                _frame.Message.Show($"Erledigt – nächster Termin {TaskFormat.Due(result, AppClock.Today)}.", InfoSeverity.Success);
+                _frame.Message.Show(F("Erledigt – nächster Termin {0}.", "Completed – next date {0}.", TaskFormat.Due(result, AppClock.Today)), InfoSeverity.Success);
                 return;
             }
 
@@ -437,8 +437,8 @@ public sealed class TaskForm : UserControl
     private async Task DeleteAsync()
     {
         var children = TaskRules.DescendantsOf(_task.Id, TaskService.All()).Count;
-        if (await ConfirmDialog.AskAsync(Ui.WindowOf(this), $"„{_task.Content}“ löschen?",
-                children > 0 ? $"Die Aufgabe und ihre {children} Unteraufgaben kommen in den Papierkorb der Liste." : "Die Aufgabe kommt in den Papierkorb der Liste.", "Löschen", isDestructive: true)
+        if (await ConfirmDialog.AskAsync(Ui.WindowOf(this), F("„{0}“ löschen?", "Delete “{0}”?", _task.Content),
+                children > 0 ? F("Die Aufgabe und ihre {0} Unteraufgaben kommen in den Papierkorb der Liste.", "The task and its {0} sub-tasks go to the list’s trash.", children) : T("Die Aufgabe kommt in den Papierkorb der Liste.", "The task goes to the list’s trash."), T("Löschen", "Delete"), isDestructive: true)
             && await PageActions.RunAsync(_frame.Message, () => TaskService.DeleteAsync(_task)))
         {
             Closed?.Invoke(null);

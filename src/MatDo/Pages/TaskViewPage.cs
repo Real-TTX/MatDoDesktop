@@ -27,32 +27,32 @@ public enum TaskView
 /// </summary>
 public sealed class TaskViewPage : UserControl
 {
-    private readonly PageFrame _frame = new("Eingang");
+    private readonly PageFrame _frame = new(T("Eingang", "Inbox"));
     private readonly QuickAddBox _quickAdd = new();
     private readonly TaskList _list = new();
-    private readonly Button _addSection = Ui.Button("plus", "Abschnitt");
-    private readonly Button _editProject = Ui.Button("edit", "Projekt bearbeiten");
-    private readonly Button _editLabel = Ui.Button("edit", "Label bearbeiten");
-    private readonly EmptyState _empty = new("check-circle", "Alles erledigt", "Hier ist nichts offen. Schreib oben, was zu tun ist.");
-    private readonly Button _newList = Ui.Button("plus", "Neue Liste", "MatButton.Primary");
+    private readonly Button _addSection = Ui.Button("plus", T("Abschnitt", "Section"));
+    private readonly Button _editProject = Ui.Button("edit", T("Projekt bearbeiten", "Edit project"));
+    private readonly Button _editLabel = Ui.Button("edit", T("Label bearbeiten", "Edit label"));
+    private readonly EmptyState _empty = new("check-circle", T("Alles erledigt", "All done"), T("Hier ist nichts offen. Schreib oben, was zu tun ist.", "Nothing open here. Type above what needs doing."));
+    private readonly Button _newList = Ui.Button("plus", T("Neue Liste", "New list"), "MatButton.Primary");
     private readonly EmptyState _noList;
     private readonly TaskBoard _board = new();
     private readonly TaskCalendar _calendar = new();
-    private readonly ToggleButton _asList = ViewToggle("list", "Liste");
-    private readonly ToggleButton _asBoard = ViewToggle("columns", "Kanban");
-    private readonly ToggleButton _asCalendar = ViewToggle("calendar", "Kalender");
+    private readonly ToggleButton _asList = ViewToggle("list", T("Liste", "List"));
+    private readonly ToggleButton _asBoard = ViewToggle("columns", T("Kanban", "Board"));
+    private readonly ToggleButton _asCalendar = ViewToggle("calendar", T("Kalender", "Calendar"));
     private readonly StackPanel _viewSwitch;
     private string? _calendarProject;
 
     public TaskViewPage()
     {
-        _noList = new EmptyState("database", "Noch keine Liste", "Lege eine Liste an – einen Ordner, eine Freigabe der NAS, die MatCloud oder MatDo.", _newList);
+        _noList = new EmptyState("database", T("Noch keine Liste", "No list yet"), T("Lege eine Liste an – einen Ordner, eine Freigabe der NAS, die MatCloud oder MatDo.", "Create a list – a folder, a share on the NAS, the MatCloud or MatDo."), _newList);
         _newList.Click += (_, _) => Ui.MainOf(this)?.ShowLibraryForm(null);
         _quickAdd.Message = _frame.Message;
         _quickAdd.Added += (_, task) =>
         {
             Refresh();
-            _frame.Message.Show($"„{task.Content}“ ist hinzugefügt{Where(task)}.", InfoSeverity.Success);
+            _frame.Message.Show(F("„{0}“ ist hinzugefügt{1}.", "“{0}” added{1}.", task.Content, Where(task)), InfoSeverity.Success);
         };
         _list.Message = _frame.Message;
         _list.Empty = _empty;
@@ -85,7 +85,7 @@ public sealed class TaskViewPage : UserControl
         _asBoard.Click += async (_, _) => await SetViewAsync(ProjectViews.Board);
         _asCalendar.Click += async (_, _) => await SetViewAsync(ProjectViews.Calendar);
         _viewSwitch = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 2, Margin = new Thickness(0, 0, 8, 0), Children = { _asList, _asBoard, _asCalendar } };
-        Avalonia.Automation.AutomationProperties.SetName(_viewSwitch, "Ansicht des Projekts");
+        Avalonia.Automation.AutomationProperties.SetName(_viewSwitch, T("Ansicht des Projekts", "Project view"));
         _frame.AddHeaderButton(_viewSwitch);
         _frame.AddHeaderButton(_addSection);
         _frame.AddHeaderButton(_editProject);
@@ -152,15 +152,15 @@ public sealed class TaskViewPage : UserControl
             case TaskView.Today:
             {
                 var rows = TaskService.Today();
-                _frame.TitleText.Text = "Heute";
+                _frame.TitleText.Text = T("Heute", "Today");
                 _frame.Subtitle = $"{Dates.Long(today)} · {Count(rows.Count)}";
                 _quickAdd.Defaults = new QuickAddDefaults(DueDate: today);
                 var overdue = rows.Where(row => row.Task.DueDate < today).ToList();
                 var groups = new List<TaskGroup>();
                 if (overdue.Count > 0)
                 {
-                    groups.Add(new TaskGroup("Überfällig", null, overdue));
-                    groups.Add(new TaskGroup($"Heute · {Dates.Short(today)}", null, [.. rows.Where(row => row.Task.DueDate == today)], today));
+                    groups.Add(new TaskGroup(T("Überfällig", "Overdue"), null, overdue));
+                    groups.Add(new TaskGroup(F("Heute · {0}", "Today · {0}", Dates.Short(today)), null, [.. rows.Where(row => row.Task.DueDate == today)], today));
                 }
                 else
                 {
@@ -174,8 +174,8 @@ public sealed class TaskViewPage : UserControl
             case TaskView.Upcoming:
             {
                 var groups = TaskService.Upcoming();
-                _frame.TitleText.Text = "Demnächst";
-                _frame.Subtitle = $"Die nächsten {TaskService.UpcomingDays} Tage · {Count(groups.Sum(group => group.Rows.Count))}";
+                _frame.TitleText.Text = T("Demnächst", "Upcoming");
+                _frame.Subtitle = F("Die nächsten {0} Tage · {1}", "Next {0} days · {1}", TaskService.UpcomingDays, Count(groups.Sum(group => group.Rows.Count)));
                 _quickAdd.Defaults = new QuickAddDefaults(DueDate: today);
                 _list.Show(groups);
                 break;
@@ -196,8 +196,8 @@ public sealed class TaskViewPage : UserControl
             {
                 var project = View == TaskView.Inbox ? inbox : ProjectService.Find(Id);
                 var groups = project is null ? [] : TaskService.OfProject(project.Id);
-                _frame.TitleText.Text = project is null ? View == TaskView.Inbox ? "Eingang" : "Projekt" : ProjectService.NameOf(project);
-                var detail = project?.TeamName is { } team ? $" · Team {team}" : project?.IsArchived == true ? " · archiviert" : "";
+                _frame.TitleText.Text = project is null ? View == TaskView.Inbox ? T("Eingang", "Inbox") : T("Projekt", "Project") : ProjectService.NameOf(project);
+                var detail = project?.TeamName is { } team ? $" · Team {team}" : project?.IsArchived == true ? T(" · archiviert", " · archived") : "";
                 _frame.Subtitle = Count(groups.Sum(group => group.Rows.Count)) + detail;
                 _quickAdd.Defaults = new QuickAddDefaults(ProjectId: project?.Id);
                 ShowProject(project, groups);
@@ -283,19 +283,19 @@ public sealed class TaskViewPage : UserControl
 
     private void OnChanged(object? sender, EventArgs e) => Ui.Post(Refresh);
 
-    private static string Count(int count) => count == 1 ? "1 Aufgabe" : $"{count.ToString(CultureInfo.InvariantCulture)} Aufgaben";
+    private static string Count(int count) => count == 1 ? T("1 Aufgabe", "1 task") : F("{0} Aufgaben", "{0} tasks", count);
 
     private static string Where(TaskItem task)
     {
         var parts = new List<string>();
         if (ProjectService.Find(task.ProjectId) is { } project)
         {
-            parts.Add($"in {ProjectService.NameOf(project)}");
+            parts.Add(F("in {0}", "in {0}", ProjectService.NameOf(project)));
         }
 
         if (task.DueDate is not null)
         {
-            parts.Add(TaskFormat.Due(task, AppClock.Today).ToLower(CultureInfo.CurrentCulture) is var due && due.Length > 0 && char.IsDigit(due[0]) ? $"am {due}" : TaskFormat.Due(task, AppClock.Today));
+            parts.Add(TaskFormat.Due(task, AppClock.Today).ToLower(CultureInfo.CurrentCulture) is var due && due.Length > 0 && char.IsDigit(due[0]) ? F("am {0}", "on {0}", due) : TaskFormat.Due(task, AppClock.Today));
         }
 
         return parts.Count == 0 ? "" : " – " + string.Join(", ", parts);
@@ -306,19 +306,19 @@ public sealed class TaskViewPage : UserControl
     private async Task AddSectionAsync()
     {
         if (ProjectService.Find(Id) is not { } project
-            || await AskTextDialog.AskAsync(Ui.WindowOf(this), "Neuer Abschnitt", $"Ein Abschnitt in „{project.Name}“ gruppiert seine Aufgaben.", "Name", "Hinzufügen") is not { } name)
+            || await AskTextDialog.AskAsync(Ui.WindowOf(this), T("Neuer Abschnitt", "New section"), F("Ein Abschnitt in „{0}“ gruppiert seine Aufgaben.", "A section in “{0}” groups its tasks.", project.Name), "Name", T("Hinzufügen", "Add")) is not { } name)
         {
             return;
         }
 
-        await PageActions.RunAsync(_frame.Message, () => ProjectService.AddSectionAsync(project, name), $"Abschnitt „{name.Trim()}“ ist angelegt.");
+        await PageActions.RunAsync(_frame.Message, () => ProjectService.AddSectionAsync(project, name), F("Abschnitt „{0}“ ist angelegt.", "Section “{0}” is created.", name.Trim()));
         Refresh();
     }
 
     private async Task RenameSectionAsync(ProjectSection section)
     {
         if (ProjectService.Find(Id) is not { } project
-            || await AskTextDialog.AskAsync(Ui.WindowOf(this), "Abschnitt umbenennen", $"Der Abschnitt „{section.Name}“ heißt künftig:", "Name", "Umbenennen") is not { } name)
+            || await AskTextDialog.AskAsync(Ui.WindowOf(this), T("Abschnitt umbenennen", "Rename section"), F("Der Abschnitt „{0}“ heißt künftig:", "New name for the section “{0}”:", section.Name), "Name", T("Umbenennen", "Rename")) is not { } name)
         {
             return;
         }
@@ -339,12 +339,12 @@ public sealed class TaskViewPage : UserControl
     private async Task DeleteSectionAsync(ProjectSection section)
     {
         if (ProjectService.Find(Id) is not { } project
-            || !await ConfirmDialog.AskAsync(Ui.WindowOf(this), $"Abschnitt „{section.Name}“ löschen?", "Seine Aufgaben bleiben im Projekt, nur ohne Abschnitt.", "Löschen", isDestructive: true))
+            || !await ConfirmDialog.AskAsync(Ui.WindowOf(this), F("Abschnitt „{0}“ löschen?", "Delete section “{0}”?", section.Name), T("Seine Aufgaben bleiben im Projekt, nur ohne Abschnitt.", "Its tasks stay in the project, just without a section."), T("Löschen", "Delete"), isDestructive: true))
         {
             return;
         }
 
-        await PageActions.RunAsync(_frame.Message, () => ProjectService.DeleteSectionAsync(project, section.Id), $"Abschnitt „{section.Name}“ ist gelöscht.");
+        await PageActions.RunAsync(_frame.Message, () => ProjectService.DeleteSectionAsync(project, section.Id), F("Abschnitt „{0}“ ist gelöscht.", "Section “{0}” is deleted.", section.Name));
         Refresh();
     }
 }

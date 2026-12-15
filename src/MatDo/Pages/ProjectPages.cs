@@ -14,25 +14,25 @@ namespace MatDo.Pages;
 /// <summary>The projects of the list: search and „Archivierte zeigen“ above, the table (colour, name, sections, open tasks, team), Neu, Öffnen, Bearbeiten and – apart – Löschen below.</summary>
 public sealed class ProjectsPage : UserControl
 {
-    private readonly PageFrame _frame = new("Projekte", "Die Projekte der Liste mit ihren Abschnitten. Favoriten stehen im Menü oben.");
+    private readonly PageFrame _frame = new(T("Projekte", "Projects"), T("Die Projekte der Liste mit ihren Abschnitten. Favoriten stehen im Menü oben.", "The list’s projects with their sections. Favorites are at the top of the menu."));
     private readonly EntryList<TaskProject> _list;
-    private readonly Button _new = Ui.Button("plus", "Neues Projekt", "MatButton.Primary");
-    private readonly Button _open = Ui.Button("folder-open", "Öffnen");
-    private readonly Button _edit = Ui.Button("edit", "Bearbeiten");
-    private readonly Button _delete = Ui.Button("trash", "Löschen", "MatButton.Danger");
+    private readonly Button _new = Ui.Button("plus", T("Neues Projekt", "New project"), "MatButton.Primary");
+    private readonly Button _open = Ui.Button("folder-open", T("Öffnen", "Open"));
+    private readonly Button _edit = Ui.Button("edit", T("Bearbeiten", "Edit"));
+    private readonly Button _delete = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
 
     public ProjectsPage()
     {
-        _list = new EntryList<TaskProject>("Projekte suchen", "Projekte", () => ProjectService.All(), (project, search) => EntryList<TaskProject>.Has(ProjectService.NameOf(project), search), project => project.Id);
-        var archived = _list.Toolbar.AddSwitch("Archivierte zeigen");
+        _list = new EntryList<TaskProject>(T("Projekte suchen", "Search projects"), T("Projekte", "Projects"), () => ProjectService.All(), (project, search) => EntryList<TaskProject>.Has(ProjectService.NameOf(project), search), project => project.Id);
+        var archived = _list.Toolbar.AddSwitch(T("Archivierte zeigen", "Show archived"));
         _list.Arrange = entries => entries.Where(project => archived.IsChecked == true || !project.IsArchived)
             .OrderByDescending(project => project.IsInbox).ThenByDescending(project => project.IsFavorite).ThenBy(project => project.SortOrder).ThenBy(project => project.Name, StringComparer.CurrentCultureIgnoreCase);
         _list.Table
-            .AddColumn("Projekt", "3*", Cell)
-            .AddColumn("Abschnitte", "2*", project => DataTable<TaskProject>.TextCell(string.Join(", ", project.Sections.OrderBy(section => section.SortOrder).Select(section => section.Name)), "Mat.TextMuted"))
+            .AddColumn(T("Projekt", "Project"), "3*", Cell)
+            .AddColumn(T("Abschnitte", "Sections"), "2*", project => DataTable<TaskProject>.TextCell(string.Join(", ", project.Sections.OrderBy(section => section.SortOrder).Select(section => section.Name)), "Mat.TextMuted"))
             .AddColumn("Team", "140", project => DataTable<TaskProject>.TextCell(project.TeamName ?? "", "Mat.TextMuted"))
-            .AddColumn("Offen", "90", project => DataTable<TaskProject>.TextCell(TaskService.CountOpen(project.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)), alignRight: true);
-        _list.Table.EmptyText = "Noch kein Projekt – lege eines an.";
+            .AddColumn(T("Offen", "Open"), "90", project => DataTable<TaskProject>.TextCell(TaskService.CountOpen(project.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)), alignRight: true);
+        _list.Table.EmptyText = T("Noch kein Projekt – lege eines an.", "No project yet – create one.");
         _list.Table.ItemActivated += (_, project) => Ui.MainOf(this)?.ShowProject(project.Id);
         _list.Table.SelectionChanged += (_, _) => UpdateActions();
         _new.Click += (_, _) => Ui.MainOf(this)?.ShowProjectForm(null);
@@ -42,7 +42,7 @@ public sealed class ProjectsPage : UserControl
         {
             if (_list.Table.SelectedItem is { } project && await ProjectForm.ConfirmDeleteAsync(this, project))
             {
-                await PageActions.RunAsync(_frame.Message, () => ProjectService.DeleteAsync(project), $"„{project.Name}“ liegt mit seinen Aufgaben im Papierkorb der Liste.");
+                await PageActions.RunAsync(_frame.Message, () => ProjectService.DeleteAsync(project), F("„{0}“ liegt mit seinen Aufgaben im Papierkorb der Liste.", "“{0}” and its tasks are in the list’s trash.", project.Name));
                 Refresh();
             }
         };
@@ -102,7 +102,7 @@ public sealed class ProjectsPage : UserControl
 
         if (project.IsArchived)
         {
-            marks.Children.Add(Ui.Text("archiviert", "MatText.Muted", MatTokens.Type.FsXs));
+            marks.Children.Add(Ui.Text(T("archiviert", "archived"), "MatText.Muted", MatTokens.Type.FsXs));
         }
 
         return new DockPanel { Children = { Ui.Docked(dot, Dock.Left), Ui.Docked(marks, Dock.Right), name } };
@@ -112,20 +112,20 @@ public sealed class ProjectsPage : UserControl
 /// <summary>A project: name, colour (MatDo's palette), Favorit, Archiviert and its sections (add, rename, move, delete).</summary>
 public sealed class ProjectForm : UserControl
 {
-    private readonly PageFrame _frame = new("Neues Projekt");
+    private readonly PageFrame _frame = new(T("Neues Projekt", "New project"));
     private readonly FormFields _fields = new();
     private readonly TextBox _name = new();
     private readonly ColorChoice _color = new();
     private readonly ToggleSwitch _favorite = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _archived = new() { OnContent = "", OffContent = "" };
     private readonly StackPanel _sections = new() { Spacing = 6 };
-    private readonly TextBox _newSection = new() { Watermark = "Neuer Abschnitt", Width = 260 };
-    private readonly Button _addSection = Ui.Button("plus", "Hinzufügen");
+    private readonly TextBox _newSection = new() { Watermark = T("Neuer Abschnitt", "New section"), Width = 260 };
+    private readonly Button _addSection = Ui.Button("plus", T("Hinzufügen", "Add"));
     private readonly MatFormField _sectionsField;
-    private readonly Button _save = Ui.Button("save", "Speichern", "MatButton.Primary");
-    private readonly Button _back = Ui.Button("back", "Zurück");
-    private readonly Button _openTasks = Ui.Button("list", "Aufgaben zeigen");
-    private readonly Button _delete = Ui.Button("trash", "Löschen", "MatButton.Danger");
+    private readonly Button _save = Ui.Button("save", T("Speichern", "Save"), "MatButton.Primary");
+    private readonly Button _back = Ui.Button("back", T("Zurück", "Back"));
+    private readonly Button _openTasks = Ui.Button("list", T("Aufgaben zeigen", "Show tasks"));
+    private readonly Button _delete = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
     private TaskProject _project = new();
     private TaskProject? _original;
     private List<ProjectSection> _sectionList = [];
@@ -133,7 +133,7 @@ public sealed class ProjectForm : UserControl
     public ProjectForm()
     {
         AutomationProperties.SetName(_name, "Name");
-        AutomationProperties.SetName(_newSection, "Neuer Abschnitt");
+        AutomationProperties.SetName(_newSection, T("Neuer Abschnitt", "New section"));
         _addSection.Click += (_, _) => AddSection();
         _newSection.KeyDown += (_, e) =>
         {
@@ -143,20 +143,20 @@ public sealed class ProjectForm : UserControl
                 AddSection();
             }
         };
-        _sectionsField = _fields.Add("Section", "Abschnitte", new StackPanel
+        _sectionsField = _fields.Add("Section", T("Abschnitte", "Sections"), new StackPanel
         {
             Spacing = 8,
             Children = { _sections, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _newSection, _addSection } } },
-        }, "Gruppieren die Aufgaben des Projekts; „/Abschnitt“ in der Schnelleingabe.");
+        }, T("Gruppieren die Aufgaben des Projekts; „/Abschnitt“ in der Schnelleingabe.", "Group the project’s tasks; “/section” in quick add."));
         _frame.Body = PageFrame.FormBody(new StackPanel
         {
             Spacing = 4,
             Children =
             {
                 _fields.Add(nameof(TaskProject.Name), "Name", _name),
-                _fields.Add(nameof(TaskProject.Color), "Farbe", _color),
-                FormFields.SwitchRow("Favorit", "Steht im Menü oben.", _favorite),
-                FormFields.SwitchRow("Archiviert", "Verschwindet aus dem Menü und der Schnelleingabe; die Aufgaben bleiben.", _archived, isLast: true),
+                _fields.Add(nameof(TaskProject.Color), T("Farbe", "Color"), _color),
+                FormFields.SwitchRow(T("Favorit", "Favorite"), T("Steht im Menü oben.", "Shown at the top of the menu."), _favorite),
+                FormFields.SwitchRow(T("Archiviert", "Archived"), T("Verschwindet aus dem Menü und der Schnelleingabe; die Aufgaben bleiben.", "Disappears from the menu and quick add; the tasks stay."), _archived, isLast: true),
                 _sectionsField,
             },
         });
@@ -187,8 +187,8 @@ public sealed class ProjectForm : UserControl
 
     internal Button AddSectionButton => _addSection;
 
-    internal static Task<bool> ConfirmDeleteAsync(Control owner, TaskProject project) => ConfirmDialog.AskAsync(Ui.WindowOf(owner), $"„{project.Name}“ löschen?",
-        $"Das Projekt und seine {TaskService.CountOpen(project.Id)} offenen Aufgaben kommen in den Papierkorb der Liste.", "Löschen", isDestructive: true);
+    internal static Task<bool> ConfirmDeleteAsync(Control owner, TaskProject project) => ConfirmDialog.AskAsync(Ui.WindowOf(owner), F("„{0}“ löschen?", "Delete “{0}”?", project.Name),
+        F("Das Projekt und seine {0} offenen Aufgaben kommen in den Papierkorb der Liste.", "The project and its {0} open tasks go to the list’s trash.", TaskService.CountOpen(project.Id)), T("Löschen", "Delete"), isDestructive: true);
 
     public void Load(string? id)
     {
@@ -197,8 +197,8 @@ public sealed class ProjectForm : UserControl
         _original = id is null ? null : ProjectService.Find(id);
         _project = _original ?? ProjectService.New();
         var isNew = _original is null;
-        _frame.TitleText.Text = isNew ? "Neues Projekt" : ProjectService.NameOf(_project);
-        _frame.Subtitle = isNew ? "" : $"{TaskService.CountOpen(_project.Id)} offene Aufgaben" + (_project.TeamName is { } team ? $" · Team {team}" : "");
+        _frame.TitleText.Text = isNew ? T("Neues Projekt", "New project") : ProjectService.NameOf(_project);
+        _frame.Subtitle = isNew ? "" : F("{0} offene Aufgaben", "{0} open tasks", TaskService.CountOpen(_project.Id)) + (_project.TeamName is { } team ? $" · Team {team}" : "");
         _name.Text = ProjectService.NameOf(_project);
         _name.IsEnabled = !_project.IsInbox;
         _color.Selected = _project.Color;
@@ -223,11 +223,11 @@ public sealed class ProjectForm : UserControl
             var position = index;
             var section = _sectionList[index];
             var name = new TextBox { Text = section.Name, Width = 260 };
-            AutomationProperties.SetName(name, $"Abschnitt {index + 1}");
+            AutomationProperties.SetName(name, F("Abschnitt {0}", "Section {0}", index + 1));
             name.TextChanged += (_, _) => _sectionList[position] = _sectionList[position] with { Name = name.Text ?? "" };
-            var up = IconButton("arrow-up", "Nach oben", position > 0, () => Swap(position, position - 1));
-            var down = IconButton("arrow-down", "Nach unten", position < _sectionList.Count - 1, () => Swap(position, position + 1));
-            var remove = IconButton("trash", "Abschnitt entfernen", true, () =>
+            var up = IconButton("arrow-up", T("Nach oben", "Move up"), position > 0, () => Swap(position, position - 1));
+            var down = IconButton("arrow-down", T("Nach unten", "Move down"), position < _sectionList.Count - 1, () => Swap(position, position + 1));
+            var remove = IconButton("trash", T("Abschnitt entfernen", "Remove section"), true, () =>
             {
                 _sectionList.RemoveAt(position);
                 FillSections();
@@ -237,7 +237,7 @@ public sealed class ProjectForm : UserControl
 
         if (_sectionList.Count == 0)
         {
-            _sections.Children.Add(Ui.Text("Noch kein Abschnitt.", "MatText.Muted"));
+            _sections.Children.Add(Ui.Text(T("Noch kein Abschnitt.", "No section yet."), "MatText.Muted"));
         }
     }
 
@@ -276,13 +276,13 @@ public sealed class ProjectForm : UserControl
         var sections = _sectionList.Select((section, position) => section with { Id = section.Id.Length > 0 || LibraryService.IsServer ? section.Id : Guid.NewGuid().ToString("D"), SortOrder = position }).ToList();
         if (sections.Any(section => section.Name.Trim().Length == 0))
         {
-            _fields.ShowError("Section", "Gib jedem Abschnitt einen Namen.");
+            _fields.ShowError("Section", T("Gib jedem Abschnitt einen Namen.", "Give every section a name."));
             return;
         }
 
         if (sections.GroupBy(section => section.Name.Trim(), StringComparer.CurrentCultureIgnoreCase).Any(group => group.Count() > 1))
         {
-            _fields.ShowError("Section", "Zwei Abschnitte heißen gleich.");
+            _fields.ShowError("Section", T("Zwei Abschnitte heißen gleich.", "Two sections have the same name."));
             return;
         }
 
@@ -305,21 +305,21 @@ public sealed class ProjectForm : UserControl
 /// <summary>The labels of the list: search above, the table (colour, name, open tasks), Neu, Aufgaben zeigen, Bearbeiten and – apart – Löschen below.</summary>
 public sealed class LabelsPage : UserControl
 {
-    private readonly PageFrame _frame = new("Labels", "Querbeet über alle Projekte: „@label“ in der Schnelleingabe setzt eines.");
+    private readonly PageFrame _frame = new("Labels", T("Querbeet über alle Projekte: „@label“ in der Schnelleingabe setzt eines.", "Across all projects: “@label” in quick add sets one."));
     private readonly EntryList<TaskLabel> _list;
-    private readonly Button _new = Ui.Button("plus", "Neues Label", "MatButton.Primary");
-    private readonly Button _show = Ui.Button("list", "Aufgaben zeigen");
-    private readonly Button _edit = Ui.Button("edit", "Bearbeiten");
-    private readonly Button _delete = Ui.Button("trash", "Löschen", "MatButton.Danger");
+    private readonly Button _new = Ui.Button("plus", T("Neues Label", "New label"), "MatButton.Primary");
+    private readonly Button _show = Ui.Button("list", T("Aufgaben zeigen", "Show tasks"));
+    private readonly Button _edit = Ui.Button("edit", T("Bearbeiten", "Edit"));
+    private readonly Button _delete = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
 
     public LabelsPage()
     {
-        _list = new EntryList<TaskLabel>("Labels suchen", "Labels", () => LabelService.List(), (label, search) => EntryList<TaskLabel>.Has(label.Name, search), label => label.Id);
+        _list = new EntryList<TaskLabel>(T("Labels suchen", "Search labels"), "Labels", () => LabelService.List(), (label, search) => EntryList<TaskLabel>.Has(label.Name, search), label => label.Id);
         _list.Table
             .AddColumn("Label", "3*", label => TaskCells.DataChip("tag", label.Name, label.Color).Also(chip => ((TextBlock)chip.Children[1]).FontSize = MatTokens.Type.FsSm))
-            .AddColumn("Favorit", "90", label => DataTable<TaskLabel>.TextCell(label.IsFavorite ? "ja" : "", "Mat.TextMuted"))
-            .AddColumn("Offen", "90", label => DataTable<TaskLabel>.TextCell(TaskService.CountOfLabel(label.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)), alignRight: true);
-        _list.Table.EmptyText = "Noch kein Label – lege eines an oder schreib @label in die Schnelleingabe.";
+            .AddColumn(T("Favorit", "Favorite"), "90", label => DataTable<TaskLabel>.TextCell(label.IsFavorite ? T("ja", "yes") : "", "Mat.TextMuted"))
+            .AddColumn(T("Offen", "Open"), "90", label => DataTable<TaskLabel>.TextCell(TaskService.CountOfLabel(label.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)), alignRight: true);
+        _list.Table.EmptyText = T("Noch kein Label – lege eines an oder schreib @label in die Schnelleingabe.", "No label yet – create one or type @label in quick add.");
         _list.Table.ItemActivated += (_, label) => Ui.MainOf(this)?.ShowLabel(label.Id);
         _list.Table.SelectionChanged += (_, _) => UpdateActions();
         _new.Click += (_, _) => Ui.MainOf(this)?.ShowLabelForm(null);
@@ -329,7 +329,7 @@ public sealed class LabelsPage : UserControl
         {
             if (_list.Table.SelectedItem is { } label && await LabelForm.ConfirmDeleteAsync(this, label))
             {
-                await PageActions.RunAsync(_frame.Message, () => LabelService.DeleteAsync(label), $"„{label.Name}“ ist gelöscht.");
+                await PageActions.RunAsync(_frame.Message, () => LabelService.DeleteAsync(label), F("„{0}“ ist gelöscht.", "“{0}” is deleted.", label.Name));
                 Refresh();
             }
         };
@@ -380,14 +380,14 @@ public sealed class LabelsPage : UserControl
 /// <summary>A label: name, colour, Favorit.</summary>
 public sealed class LabelForm : UserControl
 {
-    private readonly PageFrame _frame = new("Neues Label");
+    private readonly PageFrame _frame = new(T("Neues Label", "New label"));
     private readonly FormFields _fields = new();
     private readonly TextBox _name = new();
     private readonly ColorChoice _color = new();
     private readonly ToggleSwitch _favorite = new() { OnContent = "", OffContent = "" };
-    private readonly Button _save = Ui.Button("save", "Speichern", "MatButton.Primary");
-    private readonly Button _back = Ui.Button("back", "Zurück");
-    private readonly Button _delete = Ui.Button("trash", "Löschen", "MatButton.Danger");
+    private readonly Button _save = Ui.Button("save", T("Speichern", "Save"), "MatButton.Primary");
+    private readonly Button _back = Ui.Button("back", T("Zurück", "Back"));
+    private readonly Button _delete = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
     private TaskLabel _label = new();
     private TaskLabel? _original;
 
@@ -399,9 +399,9 @@ public sealed class LabelForm : UserControl
             Spacing = 4,
             Children =
             {
-                _fields.Add(nameof(TaskLabel.Name), "Name", _name, "Ein Wort, z. B. „telefon“ – in der Schnelleingabe „@telefon“."),
-                _fields.Add(nameof(TaskLabel.Color), "Farbe", _color),
-                FormFields.SwitchRow("Favorit", "Steht in der Liste der Labels oben.", _favorite, isLast: true),
+                _fields.Add(nameof(TaskLabel.Name), "Name", _name, T("Ein Wort, z. B. „telefon“ – in der Schnelleingabe „@telefon“.", "One word, e.g. “phone” – in quick add “@phone”.")),
+                _fields.Add(nameof(TaskLabel.Color), T("Farbe", "Color"), _color),
+                FormFields.SwitchRow(T("Favorit", "Favorite"), T("Steht in der Liste der Labels oben.", "Shown at the top of the list of labels."), _favorite, isLast: true),
             },
         });
         _save.IsDefault = true;
@@ -424,8 +424,8 @@ public sealed class LabelForm : UserControl
 
     internal Button SaveButton => _save;
 
-    internal static Task<bool> ConfirmDeleteAsync(Control owner, TaskLabel label) => ConfirmDialog.AskAsync(Ui.WindowOf(owner), $"„{label.Name}“ löschen?",
-        $"Das Label verschwindet von seinen {TaskService.CountOfLabel(label.Id)} offenen Aufgaben; die Aufgaben bleiben.", "Löschen", isDestructive: true);
+    internal static Task<bool> ConfirmDeleteAsync(Control owner, TaskLabel label) => ConfirmDialog.AskAsync(Ui.WindowOf(owner), F("„{0}“ löschen?", "Delete “{0}”?", label.Name),
+        F("Das Label verschwindet von seinen {0} offenen Aufgaben; die Aufgaben bleiben.", "The label is removed from its {0} open tasks; the tasks stay.", TaskService.CountOfLabel(label.Id)), T("Löschen", "Delete"), isDestructive: true);
 
     public void Load(string? id)
     {
@@ -433,7 +433,7 @@ public sealed class LabelForm : UserControl
         _frame.Message.Hide();
         _original = id is null ? null : LabelService.Find(id);
         _label = _original ?? LabelService.New();
-        _frame.TitleText.Text = _original is null ? "Neues Label" : "@" + _label.Name;
+        _frame.TitleText.Text = _original is null ? T("Neues Label", "New label") : "@" + _label.Name;
         _name.Text = _label.Name;
         _color.Selected = _label.Color;
         _favorite.IsChecked = _label.IsFavorite;

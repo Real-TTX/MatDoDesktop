@@ -56,7 +56,7 @@ public partial class SettingsPage : UserControl
         foreach (var kind in Enum.GetValues<KeywordKind>())
         {
             var box = new TextBox { Watermark = Text.T($"Keywords.Kind.{kind}"), Width = 420, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
-            Avalonia.Automation.AutomationProperties.SetName(box, $"Schlüsselwörter {Text.T($"Keywords.Kind.{kind}")}");
+            Avalonia.Automation.AutomationProperties.SetName(box, F("Schlüsselwörter {0}", "Keywords {0}", Text.T($"Keywords.Kind.{kind}")));
             _keywordBoxes[kind] = box;
             var field = new MatDesktop.MatFormField { Label = Text.T($"Keywords.Kind.{kind}"), Content = box };
             FormErrors.SetField(field, kind.ToString());
@@ -64,6 +64,8 @@ public partial class SettingsPage : UserControl
         }
         CheckUpdatesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { CheckForUpdates = CheckUpdatesSwitch.IsChecked == true }));
         AutoInstallSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { InstallUpdatesAutomatically = AutoInstallSwitch.IsChecked == true }));
+        PolicyHelpText.Text = T(@"Administratoren können MatDo per Richtlinie einschränken (LockConfiguration, DisableCloud, DisableUpdates, DisableDelete, DisableMatDo) – unter Windows in HKLM\SOFTWARE\Policies\MatDo, unter macOS per Konfigurationsprofil info.schmoldt.matdo.desktop.",
+            @"Administrators can restrict MatDo by policy (LockConfiguration, DisableCloud, DisableUpdates, DisableDelete, DisableMatDo) – on Windows in HKLM\SOFTWARE\Policies\MatDo, on macOS with the configuration profile info.schmoldt.matdo.desktop.");
 
         UpdateCoordinator.Checked += (_, result) => ShowUpdateResult(result);
         Ui.WhileShown(this, Subscribe, Unsubscribe, Load);
@@ -108,11 +110,12 @@ public partial class SettingsPage : UserControl
             var locked = AccessPolicy.IsConfigurationLocked;
             if (locked)
             {
-                PolicyNote.Show("Von deiner Organisation festgelegt: die Einstellungen sind gesperrt (Richtlinie LockConfiguration). Du kannst sie ansehen, aber nicht ändern.", InfoSeverity.Info);
+                PolicyNote.Show(T("Von deiner Organisation festgelegt: die Einstellungen sind gesperrt (Richtlinie LockConfiguration). Du kannst sie ansehen, aber nicht ändern.",
+                    "Set by your organization: the settings are locked (policy LockConfiguration). You can view them but not change them."), InfoSeverity.Info);
             }
             else if (AccessPolicy.IsCloudDisabled || AccessPolicy.AreUpdatesDisabled || AccessPolicy.IsDeleteDisabled || AccessPolicy.IsMatDoDisabled)
             {
-                PolicyNote.Show("Von deiner Organisation festgelegt: was eine Richtlinie bestimmt, ist hier ausgeschaltet.", InfoSeverity.Info);
+                PolicyNote.Show(T("Von deiner Organisation festgelegt: was eine Richtlinie bestimmt, ist hier ausgeschaltet.", "Set by your organization: what a policy decides is turned off here."), InfoSeverity.Info);
             }
             else
             {
@@ -126,8 +129,8 @@ public partial class SettingsPage : UserControl
             WatchIntervalBox.Value = settings.WatchIntervalSeconds;
             NotifyRemindersSwitch.IsChecked = settings.NotifyReminders;
             HotkeyBox.Text = settings.QuickAddHotkey;
-            HotkeyRow.Description = "Dieses Tastenkürzel öffnet die Schnelleingabe aus jedem Programm. Leer: keines." +
-                                    (HotkeyService.Active is { } active ? $" Aktiv: {HotkeyService.Display(active)}." : "");
+            HotkeyRow.Description = T("Dieses Tastenkürzel öffnet die Schnelleingabe aus jedem Programm. Leer: keines.", "This shortcut opens quick add from any program. Empty: none.") +
+                                    (HotkeyService.Active is { } active ? F(" Aktiv: {0}.", " Active: {0}.", HotkeyService.Display(active)) : "");
             LoadKeywords();
             CheckUpdatesSwitch.IsChecked = settings.CheckForUpdates;
             AutoInstallSwitch.IsChecked = settings.InstallUpdatesAutomatically;
@@ -142,9 +145,9 @@ public partial class SettingsPage : UserControl
             InstalledVersionText.Text = MatVersion.Value(AppInfo.Version, AppInfo.Channel);
             ChannelText.Text = AppInfo.Channel switch
             {
-                "release" => "Release (Branch main)",
-                "nightly" => "Nightly (Branch dev)",
-                _ => "Lokaler Build – keine Updates",
+                "release" => T("Release (Branch main)", "Release (branch main)"),
+                "nightly" => T("Nightly (Branch dev)", "Nightly (branch dev)"),
+                _ => T("Lokaler Build – keine Updates", "Local build – no updates"),
             };
             LastCheckText.Text = UpdateService.LastCheck is { } last ? Formats.When(last) : "–";
             CheckUpdateButton.IsEnabled = UpdateService.CanUpdate;
@@ -168,7 +171,8 @@ public partial class SettingsPage : UserControl
         CloudLogin.IsEnabled = !AccessPolicy.IsCloudDisabled;
         if (AccessPolicy.IsCloudDisabled)
         {
-            CloudMessage.Show("Von deiner Organisation festgelegt: die Cloud-Synchronisierung ist ausgeschaltet (Richtlinie DisableCloud).", InfoSeverity.Warning);
+            CloudMessage.Show(T("Von deiner Organisation festgelegt: die Cloud-Synchronisierung ist ausgeschaltet (Richtlinie DisableCloud).",
+                "Set by your organization: cloud sync is turned off (policy DisableCloud)."), InfoSeverity.Warning);
         }
         else if (status.State == CloudState.SignedOut)
         {
@@ -258,10 +262,13 @@ public partial class SettingsPage : UserControl
 
         SaveKeywordsButton.IsEnabled = editable;
         KeywordsNote.Text = LibraryService.Current is null
-            ? "Öffne eine Liste, um ihre Schlüsselwörter zu sehen."
+            ? T("Öffne eine Liste, um ihre Schlüsselwörter zu sehen.", "Open a list to see its keywords.")
             : LibraryService.IsServer
-                ? "Eine MatDo-Liste nimmt die Schlüsselwörter aus MatDo (Einstellungen › Schlüsselwörter) – hier stehen sie nur zum Lesen."
-                : $"Wörter, die in der Schnelleingabe etwas einleiten – „Projekt EIMER Angebot schreiben“. Mehrere durch Komma. Sie gelten für die Liste „{LibraryService.Current.Name}“ (Einstellungen.json).";
+                ? T("Eine MatDo-Liste nimmt die Schlüsselwörter aus MatDo (Einstellungen › Schlüsselwörter) – hier stehen sie nur zum Lesen.",
+                    "A MatDo list takes its keywords from MatDo (Settings › Keywords) – here they are read only.")
+                : F("Wörter, die in der Schnelleingabe etwas einleiten – „Projekt EIMER Angebot schreiben“. Mehrere durch Komma. Sie gelten für die Liste „{0}“ (Einstellungen.json).",
+                    "Words that introduce something in quick add – “project ERRANDS buy milk”. Separate several with commas. They apply to the list “{0}” (its settings file Einstellungen.json).",
+                    LibraryService.Current.Name);
     }
 
     private async void OnSaveKeywordsClick(object? sender, RoutedEventArgs e)
@@ -271,7 +278,7 @@ public partial class SettingsPage : UserControl
         try
         {
             await KeywordService.SaveAsync(_keywordBoxes.ToDictionary(pair => pair.Key, pair => pair.Value.Text ?? ""));
-            PageMessage.Show("Die Schlüsselwörter sind gespeichert.", InfoSeverity.Success);
+            PageMessage.Show(T("Die Schlüsselwörter sind gespeichert.", "The keywords are saved."), InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {
@@ -285,7 +292,9 @@ public partial class SettingsPage : UserControl
         Apply(() =>
         {
             SettingsService.Update(settings => settings with { QuickAddHotkey = HotkeyService.Parse(text) is { } hotkey ? HotkeyService.Format(hotkey) : text });
-            PageMessage.Show(text.Length == 0 ? "Die Schnelleingabe hat kein Tastenkürzel mehr." : $"Die Schnelleingabe öffnet sich mit {HotkeyService.Display(text)}.", InfoSeverity.Success);
+            PageMessage.Show(text.Length == 0
+                ? T("Die Schnelleingabe hat kein Tastenkürzel mehr.", "Quick add no longer has a shortcut.")
+                : F("Die Schnelleingabe öffnet sich mit {0}.", "Quick add opens with {0}.", HotkeyService.Display(text)), InfoSeverity.Success);
         });
     }
 
@@ -293,9 +302,9 @@ public partial class SettingsPage : UserControl
 
     private async void OnResetClick(object? sender, RoutedEventArgs e)
     {
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Einstellungen zurücksetzen?",
-                "Erscheinungsbild, Aufgaben und Updates gehen auf den Anfang. Listen und die Cloud bleiben.",
-                "Zurücksetzen", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Einstellungen zurücksetzen?", "Reset settings?"),
+                T("Erscheinungsbild, Aufgaben und Updates gehen auf den Anfang. Listen und die Cloud bleiben.", "Appearance, tasks and updates go back to the start. Lists and the cloud stay."),
+                T("Zurücksetzen", "Reset"), isDestructive: true))
         {
             return;
         }
@@ -303,7 +312,7 @@ public partial class SettingsPage : UserControl
         Apply(() =>
         {
             SettingsService.Update(current => new AppSettings { FirstStartDone = current.FirstStartDone, WindowWidth = current.WindowWidth, WindowHeight = current.WindowHeight });
-            PageMessage.Show("Die Einstellungen sind zurückgesetzt.", InfoSeverity.Success);
+            PageMessage.Show(T("Die Einstellungen sind zurückgesetzt.", "The settings are reset."), InfoSeverity.Success);
         });
     }
 
@@ -334,7 +343,7 @@ public partial class SettingsPage : UserControl
             if (await CloudSyncService.ConnectInBrowserAsync(ServerUrlBox.Text ?? "", DeviceNameBox.Text ?? "", start => Ui.Post(() => ShowBrowserCode(start)),
                     Ui.OpenExternal, _browserSignIn.Token))
             {
-                CloudMessage.Show("Verbunden. Deine Listen werden jetzt mit der MatCloud abgeglichen.", InfoSeverity.Success);
+                CloudMessage.Show(T("Verbunden. Deine Listen werden jetzt mit der MatCloud abgeglichen.", "Connected. Your lists are now synced with MatCloud."), InfoSeverity.Success);
             }
         }
         catch (BusinessException exception)
@@ -408,7 +417,7 @@ public partial class SettingsPage : UserControl
             FormErrors.ShowError(this, null, "");
             await CloudSyncService.ConnectAsync(ServerUrlBox.Text ?? "", UserNameBox.Text ?? "", PasswordBox.Text ?? "", DeviceNameBox.Text ?? "");
             PasswordBox.Text = "";
-            CloudMessage.Show("Verbunden. Deine Listen werden jetzt mit der MatCloud abgeglichen.", InfoSeverity.Success);
+            CloudMessage.Show(T("Verbunden. Deine Listen werden jetzt mit der MatCloud abgeglichen.", "Connected. Your lists are now synced with MatCloud."), InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {
@@ -430,15 +439,16 @@ public partial class SettingsPage : UserControl
 
     private async void OnDisconnectClick(object? sender, RoutedEventArgs e)
     {
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Von der Cloud abmelden?",
-                "Dieser Computer wird aus deinem Cloud-Konto entfernt und gleicht nicht mehr ab. Listen und ihre Dateien auf diesem Computer bleiben erhalten.",
-                "Abmelden", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Von der Cloud abmelden?", "Sign out of the cloud?"),
+                T("Dieser Computer wird aus deinem Cloud-Konto entfernt und gleicht nicht mehr ab. Listen und ihre Dateien auf diesem Computer bleiben erhalten.",
+                    "This computer is removed from your cloud account and no longer syncs. Lists and their files on this computer are kept."),
+                T("Abmelden", "Sign out"), isDestructive: true))
         {
             return;
         }
 
         await CloudSyncService.DisconnectAsync();
-        CloudMessage.Show("Abgemeldet.", InfoSeverity.Info);
+        CloudMessage.Show(T("Abgemeldet.", "Signed out."), InfoSeverity.Info);
         LoadCloud();
     }
 
@@ -484,7 +494,7 @@ public partial class SettingsPage : UserControl
         }
         catch (Exception exception) when (exception is BusinessException or HttpRequestException or IOException)
         {
-            UpdateMessage.Show($"Das Update ist fehlgeschlagen: {exception.Message}", InfoSeverity.Error);
+            UpdateMessage.Show(F("Das Update ist fehlgeschlagen: {0}", "The update failed: {0}", exception.Message), InfoSeverity.Error);
             InstallUpdateButton.IsEnabled = CheckUpdateButton.IsEnabled = true;
             UpdateProgress.IsVisible = false;
         }

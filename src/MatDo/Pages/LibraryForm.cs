@@ -17,35 +17,38 @@ namespace MatDo.Pages;
 /// </summary>
 public sealed class LibraryForm : UserControl
 {
-    private readonly PageFrame _frame = new("Neue Liste");
+    private readonly PageFrame _frame = new(T("Neue Liste", "New list"));
     private readonly FormFields _fields = new();
     private readonly TabControl _tabs = new();
-    private readonly TabItem _generalTab = new() { Header = "Allgemein" };
-    private readonly TabItem _connectionTab = new() { Header = "Verbindung" };
+    private readonly TabItem _generalTab = new() { Header = T("Allgemein", "General") };
+    private readonly TabItem _connectionTab = new() { Header = T("Verbindung", "Connection") };
     private readonly TextBox _name = new();
-    private readonly ChoiceCards _kind = new("Art", [
-        new CardChoice("cloud", "cloud", "MatCloud", "Die Liste deines MatCloud-Kontos (eine je Konto): auf all deinen Geräten gleich – auch offline."),
-        new CardChoice("folder", "hard-drive", "Ordner", "Ein Ordner auf diesem Computer oder einem Laufwerk, nur hier."),
-        new CardChoice("share", "network", "Netzwerkfreigabe", "Eine Freigabe auf der NAS (SMB) – mehrere Computer öffnen sie zugleich."),
-        new CardChoice("matdo", "server", "MatDo", "Die Aufgaben deines MatDo-Servers – auch Team-Projekte. MatDo Desktop arbeitet über dessen API."),
+    private readonly ChoiceCards _kind = new(T("Art", "Type"), [
+        new CardChoice("cloud", "cloud", "MatCloud", T("Die Liste deines MatCloud-Kontos (eine je Konto): auf all deinen Geräten gleich – auch offline.",
+            "The list of your MatCloud account (one per account): the same on all your devices – also offline.")),
+        new CardChoice("folder", "hard-drive", T("Ordner", "Folder"), T("Ein Ordner auf diesem Computer oder einem Laufwerk, nur hier.", "A folder on this computer or a drive, only here.")),
+        new CardChoice("share", "network", T("Netzwerkfreigabe", "Network share"), T("Eine Freigabe auf der NAS (SMB) – mehrere Computer öffnen sie zugleich.",
+            "A share on the NAS (SMB) – several computers open it at the same time.")),
+        new CardChoice("matdo", "server", "MatDo", T("Die Aufgaben deines MatDo-Servers – auch Team-Projekte. MatDo Desktop arbeitet über dessen API.",
+            "The tasks of your MatDo server – team projects too. MatDo Desktop works through its API.")),
     ]);
     private readonly StackPanel _folderPart = new();
     private readonly StackPanel _sharePart = new();
     private readonly StackPanel _matDoPart = new();
     private readonly TextBox _folder = new();
     private readonly MatDesktop.MatFormField _folderField;
-    private readonly TextBox _share = new() { Watermark = @"\\nas\aufgaben  oder  smb://nas/aufgaben" };
+    private readonly TextBox _share = new() { Watermark = T(@"\\nas\aufgaben  oder  smb://nas/aufgaben", @"\\nas\tasks  or  smb://nas/tasks") };
     private readonly TextBox _userName = new();
     private readonly TextBox _password = new() { PasswordChar = '●' };
     private readonly TextBox _serverUrl = new() { Watermark = "https://do.example.com" };
-    private readonly Button _signIn = Ui.Button("globe", "Im Browser anmelden", "MatButton.Primary");
-    private readonly Button _openInMatDo = Ui.Button("external", "In MatDo öffnen");
+    private readonly Button _signIn = Ui.Button("globe", T("Im Browser anmelden", "Sign in in the browser"), "MatButton.Primary");
+    private readonly Button _openInMatDo = Ui.Button("external", T("In MatDo öffnen", "Open in MatDo"));
     private readonly Border _codeCard = new() { IsVisible = false };
     private readonly TextBlock _code = new() { FontSize = MatTokens.Type.Fs2xl, FontWeight = FontWeight.SemiBold, LetterSpacing = 3 };
     private readonly TextBlock _account = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _save = Ui.Button("save", "Speichern", "MatButton.Primary");
-    private readonly Button _back = Ui.Button("back", "Zurück");
-    private readonly Button _delete = Ui.Button("trash", "Entfernen", "MatButton.Danger");
+    private readonly Button _save = Ui.Button("save", T("Speichern", "Save"), "MatButton.Primary");
+    private readonly Button _back = Ui.Button("back", T("Zurück", "Back"));
+    private readonly Button _delete = Ui.Button("trash", T("Entfernen", "Remove"), "MatButton.Danger");
     private string _accountName = "";
     private string? _token;
     private Guid? _id;
@@ -53,17 +56,17 @@ public sealed class LibraryForm : UserControl
 
     public LibraryForm()
     {
-        foreach (var (box, name) in new (Control, string)[] { (_name, "Name"), (_folder, "Ordner"), (_share, "Freigabe"), (_userName, "Benutzername"), (_password, "Passwort"), (_serverUrl, "Adresse"), (_code, "Code für die Anmeldung") })
+        foreach (var (box, name) in new (Control, string)[] { (_name, T("Name", "Name")), (_folder, T("Ordner", "Folder")), (_share, T("Freigabe", "Share")), (_userName, T("Benutzername", "User name")), (_password, T("Passwort", "Password")), (_serverUrl, T("Adresse", "Address")), (_code, T("Code für die Anmeldung", "Sign-in code")) })
         {
             AutomationProperties.SetName(box, name);
         }
 
         _kind.SelectionChanged += (_, _) => ShowKind();
-        var browse = Ui.Button("folder-open", "Durchsuchen …");
+        var browse = Ui.Button("folder-open", T("Durchsuchen …", "Browse …"));
         browse.Margin = new Thickness(8, 0, 0, 0);
         browse.Click += async (_, _) =>
         {
-            if (await FolderPicker.PickAsync(this, "Ordner der Liste wählen", _folder.Text) is { } folder)
+            if (await FolderPicker.PickAsync(this, T("Ordner der Liste wählen", "Choose the list’s folder"), _folder.Text) is { } folder)
             {
                 _folder.Text = folder;
                 if (string.IsNullOrWhiteSpace(_name.Text))
@@ -78,26 +81,28 @@ public sealed class LibraryForm : UserControl
             Spacing = 4,
             Children =
             {
-                _fields.Add(nameof(LibraryInput.Name), "Name", _name, "So heißt die Liste in MatDo, z. B. „Privat“.", _generalTab),
-                _fields.Add(nameof(LibraryInput.Kind), "Art", _kind, tab: _generalTab),
+                _fields.Add(nameof(LibraryInput.Name), T("Name", "Name"), _name, T("So heißt die Liste in MatDo, z. B. „Privat“.", "The list’s name in MatDo, e.g. “Personal”."), _generalTab),
+                _fields.Add(nameof(LibraryInput.Kind), T("Art", "Type"), _kind, tab: _generalTab),
             },
         };
 
-        _folderField = _fields.Add(nameof(LibraryInput.FolderPath), "Ordner", new DockPanel { Children = { Ui.Docked(browse, Dock.Right), _folder } },
-            "Hier legt MatDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.", _connectionTab);
+        _folderField = _fields.Add(nameof(LibraryInput.FolderPath), T("Ordner", "Folder"), new DockPanel { Children = { Ui.Docked(browse, Dock.Right), _folder } },
+            T("Hier legt MatDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.",
+                "MatDo creates readable folders here, named in German: Projekte, Aufgaben, Erledigt, Labels – and .thixdo for the change log."), _connectionTab);
         _folderPart.Children.Add(_folderField);
-        _sharePart.Children.Add(_fields.Add(nameof(LibraryInput.ShareAddress), "Freigabe", _share,
-            "Jeder Computer mit derselben Freigabe sieht dieselbe Liste. Eine Datenbank liegt dort nicht – nur lesbare Dateien.", _connectionTab));
+        _sharePart.Children.Add(_fields.Add(nameof(LibraryInput.ShareAddress), T("Freigabe", "Share"), _share,
+            T("Jeder Computer mit derselben Freigabe sieht dieselbe Liste. Eine Datenbank liegt dort nicht – nur lesbare Dateien.",
+                "Every computer with the same share sees the same list. There is no database there – only readable files."), _connectionTab));
         _sharePart.Children.Add(FormFields.Pair(
-            _fields.Add(nameof(LibraryInput.UserName), "Benutzername", _userName, "Leer: die Anmeldung von Windows bzw. macOS.", _connectionTab),
-            _fields.Add(nameof(LibraryInput.Password), "Passwort", _password, "Bleibt auf diesem Computer (verschlüsselt), nie in der Cloud.", _connectionTab)));
-        var codeHint = new TextBlock { Text = "Bestätige diesen Code im Browser. Die App verbindet sich, sobald du dort „Erlauben“ gewählt hast.", TextWrapping = TextWrapping.Wrap }
+            _fields.Add(nameof(LibraryInput.UserName), T("Benutzername", "User name"), _userName, T("Leer: die Anmeldung von Windows bzw. macOS.", "Empty: the sign-in of Windows or macOS."), _connectionTab),
+            _fields.Add(nameof(LibraryInput.Password), T("Passwort", "Password"), _password, T("Bleibt auf diesem Computer (verschlüsselt), nie in der Cloud.", "Stays on this computer (encrypted), never in the cloud."), _connectionTab)));
+        var codeHint = new TextBlock { Text = T("Bestätige diesen Code im Browser. Die App verbindet sich, sobald du dort „Erlauben“ gewählt hast.", "Confirm this code in the browser. The app connects as soon as you have chosen “Allow” there."), TextWrapping = TextWrapping.Wrap }
             .Themed("MatText.Muted");
-        var cancelSignIn = Ui.Button("x", "Abbrechen");
+        var cancelSignIn = Ui.Button("x", T("Abbrechen", "Cancel"));
         cancelSignIn.Click += (_, _) => _signingIn?.Cancel();
         _code.Use(TextBlock.ForegroundProperty, "Mat.AccentText");
         _code.Use(TextBlock.FontFamilyProperty, "Mat.Mono");
-        _codeCard.Child = new StackPanel { Spacing = 8, Children = { Ui.Text("Dein Code", "MatText.Muted"), _code, codeHint, new ActionBar { Children = { cancelSignIn } } } };
+        _codeCard.Child = new StackPanel { Spacing = 8, Children = { Ui.Text(T("Dein Code", "Your code"), "MatText.Muted"), _code, codeHint, new ActionBar { Children = { cancelSignIn } } } };
         _codeCard.Themed("MatCard");
         _codeCard.Margin = new Thickness(0, 8, 0, 8);
         _signIn.Click += async (_, _) => await SignInAsync();
@@ -113,11 +118,13 @@ public sealed class LibraryForm : UserControl
         _serverUrl.TextChanged += (_, _) => _openInMatDo.IsEnabled = LibraryService.WebUrl(_serverUrl.Text ?? "") is not null;
         _account.Themed("MatText.Muted");
         _account.Margin = new Thickness(12, 0, 0, 0);
-        _matDoPart.Children.Add(_fields.Add(nameof(LibraryInput.ServerUrl), "Adresse von MatDo", _serverUrl, tab: _connectionTab));
-        _matDoPart.Children.Add(_fields.Add(nameof(LibraryInput.Token), "Anmeldung",
+        _matDoPart.Children.Add(_fields.Add(nameof(LibraryInput.ServerUrl), T("Adresse von MatDo", "MatDo address"), _serverUrl, tab: _connectionTab));
+        _matDoPart.Children.Add(_fields.Add(nameof(LibraryInput.Token), T("Anmeldung", "Sign-in"),
             new DockPanel { Children = { Ui.Docked(_signIn, Dock.Left), Ui.Docked(_openInMatDo, Dock.Left), _account } },
-            "Die App öffnet MatDo im Browser; dort meldest du dich an und erlaubst diesen Computer für dein Konto. Er bekommt einen eigenen Zugang, der verschlüsselt auf diesem Computer bleibt, nie in der Cloud. " +
-            "In MatDo unter Einstellungen › Verbundene Apps trennst du ihn wieder.", _connectionTab));
+            T("Die App öffnet MatDo im Browser; dort meldest du dich an und erlaubst diesen Computer für dein Konto. Er bekommt einen eigenen Zugang, der verschlüsselt auf diesem Computer bleibt, nie in der Cloud. " +
+              "In MatDo unter Einstellungen › Verbundene Apps trennst du ihn wieder.",
+              "The app opens MatDo in the browser; there you sign in and allow this computer for your account. It gets its own access, which stays encrypted on this computer, never in the cloud. " +
+              "You disconnect it again in MatDo under Settings › Connected apps."), _connectionTab));
         _matDoPart.Children.Add(_codeCard);
         _connectionTab.Content = new StackPanel { Spacing = 4, Children = { _folderPart, _sharePart, _matDoPart } };
 
@@ -182,15 +189,16 @@ public sealed class LibraryForm : UserControl
 
     public static string KindName(LibraryKind kind) => kind switch
     {
-        LibraryKind.NetworkShare => "Netzwerkfreigabe",
+        LibraryKind.NetworkShare => T("Netzwerkfreigabe", "Network share"),
         LibraryKind.MatDo => "MatDo",
         LibraryKind.Cloud => "MatCloud",
-        _ => "Ordner",
+        _ => T("Ordner", "Folder"),
     };
 
-    internal static Task<bool> ConfirmDeleteAsync(Control owner, Library library) => ConfirmDialog.AskAsync(Ui.WindowOf(owner), $"„{library.Name}“ entfernen?",
-        "MatDo vergisst die Liste auf diesem Computer (mit der Cloud auf allen). Die Aufgaben bleiben, wo sie sind – du kannst sie jederzeit wieder als Liste anlegen.",
-        "Entfernen", isDestructive: true);
+    internal static Task<bool> ConfirmDeleteAsync(Control owner, Library library) => ConfirmDialog.AskAsync(Ui.WindowOf(owner), F("„{0}“ entfernen?", "Remove “{0}”?", library.Name),
+        T("MatDo vergisst die Liste auf diesem Computer (mit der Cloud auf allen). Die Aufgaben bleiben, wo sie sind – du kannst sie jederzeit wieder als Liste anlegen.",
+            "MatDo forgets the list on this computer (with the cloud, on all of them). The tasks stay where they are – you can add them as a list again at any time."),
+        T("Entfernen", "Remove"), isDestructive: true);
 
     public void Load(Guid? id)
     {
@@ -200,7 +208,7 @@ public sealed class LibraryForm : UserControl
         _fields.Clear();
         _frame.Message.Hide();
         var library = id is { } known ? LibraryService.Find(known) : null;
-        _frame.TitleText.Text = library is null ? "Neue Liste" : $"Liste „{library.Name}“";
+        _frame.TitleText.Text = library is null ? T("Neue Liste", "New list") : F("Liste „{0}“", "List “{0}”", library.Name);
         _frame.Subtitle = library is null ? "" : $"{KindName(library.Kind)} · {library.Address}";
         _name.Text = library?.Name ?? "";
         _kind.SelectedKey = library?.Kind switch
@@ -217,17 +225,18 @@ public sealed class LibraryForm : UserControl
         _share.Text = library?.ShareAddress ?? "";
         _userName.Text = library?.UserName ?? "";
         _password.Text = "";
-        _password.Watermark = library?.HasSecret == true && library.Kind == LibraryKind.NetworkShare ? "gespeichert – leer lassen, um es zu behalten" : "";
+        _password.Watermark = library?.HasSecret == true && library.Kind == LibraryKind.NetworkShare ? T("gespeichert – leer lassen, um es zu behalten", "saved – leave empty to keep it") : "";
         _serverUrl.Text = library?.ServerUrl ?? "";
         _accountName = library?.AccountName ?? "";
         var signedIn = library is { HasSecret: true, Kind: LibraryKind.MatDo };
-        _account.Text = signedIn ? (_accountName.Length > 0 ? $"Angemeldet als „{_accountName}“." : "Angemeldet.") : "Noch nicht angemeldet.";
-        SetSignInLabel(signedIn ? "Neu anmelden" : "Im Browser anmelden");
+        _account.Text = signedIn ? (_accountName.Length > 0 ? F("Angemeldet als „{0}“.", "Signed in as “{0}”.", _accountName) : T("Angemeldet.", "Signed in.")) : T("Noch nicht angemeldet.", "Not signed in yet.");
+        SetSignInLabel(signedIn ? T("Neu anmelden", "Sign in again") : T("Im Browser anmelden", "Sign in in the browser"));
         _delete.IsVisible = library is not null;
         _save.IsEnabled = _delete.IsEnabled = !AccessPolicy.IsConfigurationLocked;
         if (AccessPolicy.IsConfigurationLocked)
         {
-            _frame.Message.Show("Von deiner Organisation festgelegt: Listen können nicht geändert werden (Richtlinie LockConfiguration).", InfoSeverity.Info);
+            _frame.Message.Show(T("Von deiner Organisation festgelegt: Listen können nicht geändert werden (Richtlinie LockConfiguration).",
+                "Set by your organization: lists cannot be changed (policy LockConfiguration)."), InfoSeverity.Info);
         }
 
         _tabs.SelectedIndex = 0;
@@ -248,15 +257,19 @@ public sealed class LibraryForm : UserControl
         _sharePart.IsVisible = Kind == LibraryKind.NetworkShare;
         _matDoPart.IsVisible = Kind == LibraryKind.MatDo;
         _folderField.Hint = Kind == LibraryKind.Cloud
-            ? "Leer: Dokumente/MatDo/<Name>. Hier liegt die lesbare Kopie; die MatCloud gleicht sie mit deinen anderen Geräten ab."
-            : "Hier legt MatDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.";
+            ? T("Leer: Dokumente/MatDo/<Name>. Hier liegt die lesbare Kopie; die MatCloud gleicht sie mit deinen anderen Geräten ab.",
+                "Empty: Documents/MatDo/<name>. The readable copy lives here; MatCloud syncs it with your other devices.")
+            : T("Hier legt MatDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.",
+                "MatDo creates readable folders here, named in German: Projekte, Aufgaben, Erledigt, Labels – and .thixdo for the change log.");
         if (Kind == LibraryKind.Cloud && !CloudSyncService.IsConnected)
         {
-            _frame.Message.Show("Für eine MatCloud-Liste verbinde MatDo zuerst mit der MatCloud (Einstellungen › MatCloud).", InfoSeverity.Warning);
+            _frame.Message.Show(T("Für eine MatCloud-Liste verbinde MatDo zuerst mit der MatCloud (Einstellungen › MatCloud).",
+                "For a MatCloud list, first connect MatDo to MatCloud (Settings › MatCloud)."), InfoSeverity.Warning);
         }
         else if (Kind == LibraryKind.MatDo && !AccessPolicy.IsLibraryKindAllowed(LibraryKind.MatDo))
         {
-            _frame.Message.Show("Von deiner Organisation festgelegt: Listen in MatDo sind ausgeschaltet (Richtlinie DisableMatDo).", InfoSeverity.Warning);
+            _frame.Message.Show(T("Von deiner Organisation festgelegt: Listen in MatDo sind ausgeschaltet (Richtlinie DisableMatDo).",
+                "Set by your organization: lists in MatDo are turned off (policy DisableMatDo)."), InfoSeverity.Warning);
         }
         else
         {
@@ -296,18 +309,18 @@ public sealed class LibraryForm : UserControl
             var info = await LibraryService.CheckMatDoAsync(serverUrl, token.Token, _signingIn.Token);
             _token = token.Token;
             _accountName = info.Name.Length > 0 ? info.Name : token.AccountName ?? "";
-            _account.Text = $"Angemeldet als {_accountName}" + (string.IsNullOrWhiteSpace(info.Email) ? "." : $" ({info.Email}).");
-            SetSignInLabel("Neu anmelden");
+            _account.Text = F("Angemeldet als {0}", "Signed in as {0}", _accountName) + (string.IsNullOrWhiteSpace(info.Email) ? "." : $" ({info.Email}).");
+            SetSignInLabel(T("Neu anmelden", "Sign in again"));
             if (string.IsNullOrWhiteSpace(_name.Text))
             {
                 _name.Text = "MatDo";
             }
 
-            _frame.Message.Show("Angemeldet. Speichere die Liste, um sie zu öffnen.", InfoSeverity.Success);
+            _frame.Message.Show(T("Angemeldet. Speichere die Liste, um sie zu öffnen.", "Signed in. Save the list to open it."), InfoSeverity.Success);
         }
         catch (OperationCanceledException)
         {
-            _frame.Message.Show("Die Anmeldung wurde abgebrochen.", InfoSeverity.Info);
+            _frame.Message.Show(T("Die Anmeldung wurde abgebrochen.", "The sign-in was cancelled."), InfoSeverity.Info);
         }
         catch (BusinessException exception)
         {

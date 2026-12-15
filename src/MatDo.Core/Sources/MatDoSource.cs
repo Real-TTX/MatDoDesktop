@@ -73,7 +73,7 @@ internal sealed class MatDoSource : ITaskSource
 
     public bool IsServer => true;
 
-    public string? ReadOnlyReason => _readOnlyReason ?? (_opened ? null : "MatDo ist nicht erreichbar.");
+    public string? ReadOnlyReason => _readOnlyReason ?? (_opened ? null : T("MatDo ist nicht erreichbar.", "MatDo cannot be reached."));
 
     /// <summary>The changes waiting for MatDo.</summary>
     public int QueuedCount => ReadQueue().Count;
@@ -82,7 +82,7 @@ internal sealed class MatDoSource : ITaskSource
     {
         if (string.IsNullOrEmpty(_token))
         {
-            _readOnlyReason = "Diese Liste ist auf diesem Computer nicht bei MatDo angemeldet. Melde sie unter „Listen“ im Browser an.";
+            _readOnlyReason = T("Diese Liste ist auf diesem Computer nicht bei MatDo angemeldet. Melde sie unter „Listen“ im Browser an.", "This list is not signed in to MatDo on this computer. Sign it in under “Lists” in the browser.");
             throw new StorageException(StorageErrorKind.Authentication, _readOnlyReason);
         }
 
@@ -380,7 +380,7 @@ internal sealed class MatDoSource : ITaskSource
     }
 
     public Task<ListSettings> SaveSettingsAsync(LibraryIndex index, ListSettings settings, CancellationToken cancellationToken)
-        => throw new BusinessException("Die Schlüsselwörter einer MatDo-Liste stellst du in MatDo ein (Einstellungen › Schlüsselwörter).");
+        => throw new BusinessException(T("Die Schlüsselwörter einer MatDo-Liste stellst du in MatDo ein (Einstellungen › Schlüsselwörter).", "You set the keywords of a MatDo list in MatDo (Settings › Keywords)."));
 
     public async Task<TaskItem?> QuickAddAsync(LibraryIndex index, QuickAddRequest request, CancellationToken cancellationToken)
     {
@@ -538,11 +538,11 @@ internal sealed class MatDoSource : ITaskSource
                 return (T)record;
             }
 
-            return allowEmpty ? default! : throw new StorageException(StorageErrorKind.Unknown, "MatDo hat eine leere Antwort geschickt.");
+            return allowEmpty ? default! : throw new StorageException(StorageErrorKind.Unknown, CoreLanguage.T("MatDo hat eine leere Antwort geschickt.", "MatDo sent an empty answer."));
         }
         catch (StorageException ex) when (ex.Kind == StorageErrorKind.Unreachable)
         {
-            throw new BusinessException($"Projekte und Labels einer MatDo-Liste ändern sich nur mit Verbindung: {ex.Message}");
+            throw new BusinessException(F("Projekte und Labels einer MatDo-Liste ändern sich nur mit Verbindung: {0}", "Projects and labels of a MatDo list only change with a connection: {0}", ex.Message));
         }
     }
 

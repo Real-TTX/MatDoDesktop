@@ -89,7 +89,7 @@ public static class QuickAddService
         session.EnsureWritable();
         if (text.Trim().Length == 0)
         {
-            throw new BusinessException("Schreib, was zu tun ist.", "QuickAdd");
+            throw new BusinessException(T("Schreib, was zu tun ist.", "Write what needs to be done."), "QuickAdd");
         }
 
         if (session.Source.IsServer)
@@ -101,20 +101,20 @@ public static class QuickAddService
                 made = await TaskService.SaveAsync(made with { Labels = [.. made.Labels, label] }, made, cancellationToken);
             }
 
-            return made ?? throw new BusinessException("MatDo hat keine Aufgabe angelegt.", "QuickAdd");
+            return made ?? throw new BusinessException(T("MatDo hat keine Aufgabe angelegt.", "MatDo did not create a task."), "QuickAdd");
         }
 
         var parse = QuickAddParser.Parse(text, Context());
         if (string.IsNullOrWhiteSpace(parse.Title))
         {
-            throw new BusinessException("Die Aufgabe braucht einen Namen – im Text steht nur, wann oder wo.", "QuickAdd");
+            throw new BusinessException(T("Die Aufgabe braucht einen Namen – im Text steht nur, wann oder wo.", "The task needs a name – the text only says when or where."), "QuickAdd");
         }
 
         // the project: what the text says, else where the page stands, else the inbox; a sub-task goes with its parent
         var parent = defaults?.ParentId is { } parentId ? TaskService.Find(parentId) : null;
         var project = parent is not null ? ProjectService.Find(parent.ProjectId) : null;
         project ??= ResolveProject(parse.Project) ?? ProjectService.Find(defaults?.ProjectId) ?? ProjectService.Inbox()
-            ?? throw new BusinessException("Die Liste hat noch keinen Eingang – einen Moment, sie wird noch gelesen.", "QuickAdd");
+            ?? throw new BusinessException(T("Die Liste hat noch keinen Eingang – einen Moment, sie wird noch gelesen.", "The list has no inbox yet – one moment, it is still being read."), "QuickAdd");
 
         string? sectionId = parent?.SectionId;
         if (parent is null && parse.Section is { } sectionName)
@@ -183,12 +183,12 @@ public static class TaskFormat
     /// <summary>The heading of a day of Demnächst: "Heute · Mi. 9. Dez.", "Morgen · Do. 10. Dez.", "Fr. 11. Dez.".</summary>
     public static string DayHeading(DateOnly date, DateOnly today) => (date.DayNumber - today.DayNumber) switch
     {
-        0 => $"Heute · {Dates.Short(date)}",
-        1 => $"Morgen · {Dates.Short(date)}",
+        0 => F("Heute · {0}", "Today · {0}", Dates.Short(date)),
+        1 => F("Morgen · {0}", "Tomorrow · {0}", Dates.Short(date)),
         _ => Dates.Long(date),
     };
 
-    public static string Priority(int priority) => priority is >= 1 and <= 3 ? $"Priorität {priority}" : "Keine Priorität";
+    public static string Priority(int priority) => priority is >= 1 and <= 3 ? F("Priorität {0}", "Priority {0}", priority) : T("Keine Priorität", "No priority");
 
     public static string Repeat(TaskItem task) => task.IsRepeating ? Recurrence.Describe(task.Recurrence) : "";
 

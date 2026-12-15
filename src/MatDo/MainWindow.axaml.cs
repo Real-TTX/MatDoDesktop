@@ -358,14 +358,16 @@ public partial class MainWindow : MatWindow
         _taskForm.Value.Closed = task =>
         {
             GoBack();
-            ShowInfo(task is null ? "Die Aufgabe liegt im Papierkorb der Liste." : task.IsCompleted ? $"„{task.Content}“ ist erledigt." : $"„{task.Content}“ ist gespeichert.", InfoSeverity.Success);
+            ShowInfo(task is null
+                ? T("Die Aufgabe liegt im Papierkorb der Liste.", "The task is in the list’s trash.")
+                : task.IsCompleted ? F("„{0}“ ist erledigt.", "“{0}” is completed.", task.Content) : F("„{0}“ ist gespeichert.", "“{0}” is saved.", task.Content), InfoSeverity.Success);
         };
         _projectForm.Value.Closed = project =>
         {
             if (project is null)
             {
                 ShowProjects();
-                ShowInfo("Das Projekt liegt mit seinen Aufgaben im Papierkorb der Liste.", InfoSeverity.Success);
+                ShowInfo(T("Das Projekt liegt mit seinen Aufgaben im Papierkorb der Liste.", "The project and its tasks are in the list’s trash."), InfoSeverity.Success);
                 return;
             }
 
@@ -375,7 +377,7 @@ public partial class MainWindow : MatWindow
                 projects.Choose(project.Id);
             }
 
-            ShowInfo($"„{ProjectService.NameOf(project)}“ ist gespeichert.", InfoSeverity.Success);
+            ShowInfo(F("„{0}“ ist gespeichert.", "“{0}” is saved.", ProjectService.NameOf(project)), InfoSeverity.Success);
         };
         _labelForm.Value.Closed = label =>
         {
@@ -385,14 +387,16 @@ public partial class MainWindow : MatWindow
                 labels.Choose(label.Id);
             }
 
-            ShowInfo(label is null ? "Das Label ist gelöscht." : $"„{label.Name}“ ist gespeichert.", InfoSeverity.Success);
+            ShowInfo(label is null ? T("Das Label ist gelöscht.", "The label is deleted.") : F("„{0}“ ist gespeichert.", "“{0}” is saved.", label.Name), InfoSeverity.Success);
         };
         _libraryForm.Value.Closed = library =>
         {
             GoBack();
             if (PageHost.Content is LibrariesPage libraries)
             {
-                libraries.ShowMessage(library is null ? "Die Liste ist entfernt – ihre Dateien sind unberührt." : $"„{library.Name}“ ist gespeichert.", InfoSeverity.Success);
+                libraries.ShowMessage(library is null
+                    ? T("Die Liste ist entfernt – ihre Dateien sind unberührt.", "The list is removed – its files are untouched.")
+                    : F("„{0}“ ist gespeichert.", "“{0}” is saved.", library.Name), InfoSeverity.Success);
             }
         };
     }
@@ -540,23 +544,23 @@ public partial class MainWindow : MatWindow
     {
         var library = LibraryService.Current;
         var status = LibraryService.Status;
-        LibraryText.Text = library?.Name ?? "Keine Liste";
+        LibraryText.Text = library?.Name ?? T("Keine Liste", "No list");
         var (dot, text) = status.State switch
         {
-            LibraryState.Ready when LibraryService.ReadOnlyReason is not null => ("Mat.Warning", "Nur lesen"),
+            LibraryState.Ready when LibraryService.ReadOnlyReason is not null => ("Mat.Warning", T("Nur lesen", "Read only")),
             LibraryState.Ready => ("Mat.Success", status.Message),
             LibraryState.Scanning => ("Mat.Accent", status.Message),
-            LibraryState.Opening => ("Mat.Accent", "Öffnet …"),
+            LibraryState.Opening => ("Mat.Accent", T("Öffnet …", "Opening …")),
             LibraryState.Offline => ("Mat.Warning", status.Message),
-            _ => ("Mat.TextFaint", "Keine Liste geöffnet"),
+            _ => ("Mat.TextFaint", T("Keine Liste geöffnet", "No list open")),
         };
         LibraryDot.Use(Shape.FillProperty, dot);
         LibraryStateDot.Use(Shape.FillProperty, dot);
-        ToolTip.SetTip(LibraryButton, library is null ? "Liste anlegen" : $"{library.Name} · {library.Address}\n{text}");
+        ToolTip.SetTip(LibraryButton, library is null ? T("Liste anlegen", "Add a list") : $"{library.Name} · {library.Address}\n{text}");
         ScanStatus.IsVisible = status.State is LibraryState.Scanning or LibraryState.Opening;
         ScanText.Text = status.Progress is { Total: > 0 } progress ? $"{status.Message} {Formats.Percent(progress.Fraction)}" : status.Message;
-        LibraryStateText.Text = library is null ? "Keine Liste" : text;
-        AutomationProperties.SetName(LibraryButton, $"Liste {LibraryText.Text} – wechseln");
+        LibraryStateText.Text = library is null ? T("Keine Liste", "No list") : text;
+        AutomationProperties.SetName(LibraryButton, F("Liste {0} – wechseln", "List {0} – switch", LibraryText.Text));
     }
 
     private void ShowLibraryMenu()
@@ -585,9 +589,9 @@ public partial class MainWindow : MatWindow
             menu.Items.Add(new Separator());
         }
 
-        var manage = new MenuItem { Header = "Listen verwalten …", Icon = new MatIcon { Icon = "database", Size = 16 } };
+        var manage = new MenuItem { Header = T("Listen verwalten …", "Manage lists …"), Icon = new MatIcon { Icon = "database", Size = 16 } };
         manage.Click += (_, _) => ShowLibraries();
-        var add = new MenuItem { Header = "Neue Liste …", Icon = new MatIcon { Icon = "plus", Size = 16 } };
+        var add = new MenuItem { Header = T("Neue Liste …", "New list …"), Icon = new MatIcon { Icon = "plus", Size = 16 } };
         add.Click += (_, _) => ShowLibraryForm(null);
         menu.Items.Add(manage);
         menu.Items.Add(add);
@@ -601,7 +605,7 @@ public partial class MainWindow : MatWindow
         LibraryStateText = new TextBlock { FontSize = MatTokens.Type.FsSm, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 170 };
         var libraryState = FootButton("database", LibraryStateDot, LibraryStateText);
         libraryState.Click += (_, _) => ShowLibraries();
-        AutomationProperties.SetName(libraryState, "Zustand der Liste");
+        AutomationProperties.SetName(libraryState, T("Zustand der Liste", "State of the list"));
 
         CloudDot = new Ellipse { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -2, -1) };
         CloudText = new TextBlock { FontSize = MatTokens.Type.FsSm, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 170 };
@@ -637,12 +641,12 @@ public partial class MainWindow : MatWindow
         var status = CloudSyncService.Status;
         (CloudText.Text, var dot) = status.State switch
         {
-            CloudState.Online => ($"Abgeglichen · {cloud.UserName}", "Mat.Success"),
-            CloudState.Syncing => ("Gleiche ab …", "Mat.Accent"),
-            CloudState.Connecting => ("Verbinde …", "Mat.Accent"),
-            CloudState.Offline => ("Cloud nicht erreichbar", "Mat.Warning"),
-            CloudState.SignedOut => ("Abgemeldet – neu anmelden", "Mat.Danger"),
-            _ => cloud.IsConnected ? ("Cloud verbunden", "Mat.Success") : ("Mit MatCloud verbinden", (string?)null),
+            CloudState.Online => (F("Abgeglichen · {0}", "Synced · {0}", cloud.UserName), "Mat.Success"),
+            CloudState.Syncing => (T("Gleiche ab …", "Syncing …"), "Mat.Accent"),
+            CloudState.Connecting => (T("Verbinde …", "Connecting …"), "Mat.Accent"),
+            CloudState.Offline => (T("Cloud nicht erreichbar", "Cloud unreachable"), "Mat.Warning"),
+            CloudState.SignedOut => (T("Abgemeldet – neu anmelden", "Signed out – sign in again"), "Mat.Danger"),
+            _ => cloud.IsConnected ? (T("Cloud verbunden", "Cloud connected"), "Mat.Success") : (T("Mit MatCloud verbinden", "Connect to MatCloud"), (string?)null),
         };
         CloudDot.IsVisible = dot is not null;
         if (dot is not null)
@@ -650,7 +654,7 @@ public partial class MainWindow : MatWindow
             CloudDot.Use(Shape.FillProperty, dot);
         }
 
-        var tip = status.LastSync is { } last ? $"{status.Message} (zuletzt {last.ToLocalTime():HH:mm:ss})" : status.Message;
+        var tip = status.LastSync is { } last ? F("{0} (zuletzt {1:T})", "{0} (last {1:T})", status.Message, last.ToLocalTime()) : status.Message;
         ToolTip.SetTip(CloudStatus, IsSidebarCollapsed ? $"{CloudText.Text}\n{tip}" : tip);
         AutomationProperties.SetName(CloudStatus, CloudText.Text);
     }

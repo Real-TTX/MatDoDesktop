@@ -24,13 +24,13 @@ internal sealed class TaskCalendar : UserControl
 {
     private readonly TextBlock _title = new() { FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _week = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2, 0, 0) };
-    private readonly ToggleButton _month = new() { Content = "Monat", MinWidth = 72 };
-    private readonly ToggleButton _weekMode = new() { Content = "Woche", MinWidth = 72 };
+    private readonly ToggleButton _month = new() { Content = T("Monat", "Month"), MinWidth = 72 };
+    private readonly ToggleButton _weekMode = new() { Content = T("Woche", "Week"), MinWidth = 72 };
     private readonly Grid _grid = new();
     private readonly WrapPanel _undated = new() { Orientation = Orientation.Horizontal, ItemWidth = double.NaN };
     private readonly Border _strip;
     private readonly TextBlock _undatedTitle = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _addUndated = Ui.Button("plus", "Aufgabe ohne Datum").Themed("MatButton.Ghost");
+    private readonly Button _addUndated = Ui.Button("plus", T("Aufgabe ohne Datum", "Task without date")).Themed("MatButton.Ghost");
     private readonly List<Day> _days = [];
     private readonly List<Chip> _chips = [];
     private TaskProject? _project;
@@ -42,9 +42,9 @@ internal sealed class TaskCalendar : UserControl
     public TaskCalendar()
     {
         _week.Themed("MatText.Muted");
-        var prev = Icon("chevron-left", "Zurück");
-        var next = Icon("chevron-right", "Weiter");
-        var today = Ui.Button("calendar", "Heute");
+        var prev = Icon("chevron-left", T("Zurück", "Back"));
+        var next = Icon("chevron-right", T("Weiter", "Next"));
+        var today = Ui.Button("calendar", T("Heute", "Today"));
         prev.Click += (_, _) => Page(-1);
         next.Click += (_, _) => Page(1);
         today.Click += (_, _) =>
@@ -69,7 +69,7 @@ internal sealed class TaskCalendar : UserControl
             Child = new StackPanel { Children = { stripHead, _undated } },
         };
         _strip.Use(Border.BorderBrushProperty, "Mat.BorderStrong");
-        AutomationProperties.SetName(_strip, "Ohne Datum");
+        AutomationProperties.SetName(_strip, T("Ohne Datum", "No date"));
 
         var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(MatTokens.Size.RadiusLg), ClipToBounds = true, Child = _grid };
         frame.Use(Border.BorderBrushProperty, "Mat.Border");
@@ -132,7 +132,7 @@ internal sealed class TaskCalendar : UserControl
         var (days, undated) = TaskService.CalendarOf(_project.Id, mode, Anchor);
         var (from, to) = ProjectCalendar.Range(mode, Anchor);
         _title.Text = week && from.Month != to.Month ? $"{Dates.Short(from)} – {Dates.Short(to)} {to.Year.ToString(CultureInfo.InvariantCulture)}" : MonthYear(week ? from : Anchor);
-        _week.Text = week ? $"KW {ProjectCalendar.WeekNumber(from).ToString(CultureInfo.InvariantCulture)}" : "";
+        _week.Text = week ? F("KW {0}", "Week {0}", ProjectCalendar.WeekNumber(from).ToString(CultureInfo.InvariantCulture)) : "";
         var today = AppClock.Today;
         var writable = LibraryService.CanWrite;
 
@@ -168,7 +168,7 @@ internal sealed class TaskCalendar : UserControl
         }
 
         _undated.Children.Clear();
-        _undatedTitle.Text = $"Ohne Datum · {undated.Count.ToString(CultureInfo.InvariantCulture)}";
+        _undatedTitle.Text = F("Ohne Datum · {0}", "No date · {0}", undated.Count.ToString(CultureInfo.InvariantCulture));
         foreach (var row in undated)
         {
             var chip = BuildChip(row, null, occurrence: false, writable, strip: true);
@@ -176,7 +176,7 @@ internal sealed class TaskCalendar : UserControl
         }
 
         _addUndated.IsEnabled = writable;
-        _addUndated.Flyout = QuickAddFlyouts.Make(new QuickAddDefaults(ProjectId: _project.Id), "ohne Datum", Message, () => Changed?.Invoke(this, EventArgs.Empty));
+        _addUndated.Flyout = QuickAddFlyouts.Make(new QuickAddDefaults(ProjectId: _project.Id), T("ohne Datum", "without date"), Message, () => Changed?.Invoke(this, EventArgs.Empty));
     }
 
     private Day BuildDay(CalendarDay day, bool week, int column, int row, DateOnly today, bool writable)
@@ -202,11 +202,11 @@ internal sealed class TaskCalendar : UserControl
         label.Children.Add(circle);
         var button = new Button { Content = label, Padding = new Thickness(4, 2), IsEnabled = writable, HorizontalAlignment = HorizontalAlignment.Left }.Themed("MatButton.Ghost");
         var name = Dates.Long(day.Date, withYear: true);
-        AutomationProperties.SetName(button, $"Aufgabe am {name} hinzufügen");
-        ToolTip.SetTip(button, "Aufgabe an diesem Tag hinzufügen");
+        AutomationProperties.SetName(button, F("Aufgabe am {0} hinzufügen", "Add task on {0}", name));
+        ToolTip.SetTip(button, T("Aufgabe an diesem Tag hinzufügen", "Add a task on this day"));
         if (_project is { } project)
         {
-            button.Flyout = QuickAddFlyouts.Make(new QuickAddDefaults(ProjectId: project.Id, DueDate: day.Date), $"am {Dates.Short(day.Date)}", Message, () => Changed?.Invoke(this, EventArgs.Empty));
+            button.Flyout = QuickAddFlyouts.Make(new QuickAddDefaults(ProjectId: project.Id, DueDate: day.Date), F("am {0}", "on {0}", Dates.Short(day.Date)), Message, () => Changed?.Invoke(this, EventArgs.Empty));
         }
 
         var items = new StackPanel { Spacing = 3 };
@@ -271,7 +271,7 @@ internal sealed class TaskCalendar : UserControl
         border.Use(Border.BackgroundProperty, task.Priority switch { 1 => "Mat.DangerBg", 2 => "Mat.WarningBg", 3 => "Mat.InfoBg", _ => "Mat.Surface2" });
         border.Use(Border.BorderBrushProperty, "Mat.Border");
         var when = task.DueTime is { } at ? $"{at:HH\\:mm} " : "";
-        AutomationProperties.SetName(border, occurrence ? $"{when}{task.Content} (Wiederholung)" : when + task.Content);
+        AutomationProperties.SetName(border, occurrence ? when + F("{0} (Wiederholung)", "{0} (repeat)", task.Content) : when + task.Content);
         ToolTip.SetTip(border, task.Content);
         var chip = new Chip(task, date, occurrence, border);
         _chips.Add(chip);
@@ -345,7 +345,7 @@ internal sealed class TaskCalendar : UserControl
     {
         if (await RunAsync(() => TaskService.ScheduleOnAsync(task, day)) && Message is not null)
         {
-            Message.Show(day is { } d ? $"„{task.Content}“ ist jetzt am {Dates.Short(d)}." : $"„{task.Content}“ hat kein Datum mehr.", InfoSeverity.Success);
+            Message.Show(day is { } d ? F("„{0}“ ist jetzt am {1}.", "“{0}” is now on {1}.", task.Content, Dates.Short(d)) : F("„{0}“ hat kein Datum mehr.", "“{0}” has no date anymore.", task.Content), InfoSeverity.Success);
         }
 
         Ui.Post(() => (ChipOf(task.Id, day) as InputElement)?.Focus());
@@ -391,7 +391,7 @@ internal sealed class TaskCalendar : UserControl
         var target = TargetAt(position);
         Highlight(target);
         var day = target is null || target == _strip ? (DateOnly?)null : (DateOnly)target.Tag!;
-        drag.SetHint(target is null || day == chip.Date ? null : day is { } d ? TaskDrops.Day(d) : "Kein Datum");
+        drag.SetHint(target is null || day == chip.Date ? null : day is { } d ? TaskDrops.Day(d) : T("Kein Datum", "No date"));
     }
 
     private async Task EndDragAsync(PointerReleasedEventArgs e)
@@ -464,7 +464,7 @@ internal sealed class TaskCalendar : UserControl
         TaskItem? result = null;
         if (await RunAsync(async () => result = await TaskService.CompleteAsync(task)) && result is not null && Message is not null)
         {
-            Message.Show(result.IsCompleted ? $"„{task.Content}“ ist erledigt." : $"„{task.Content}“ ist erledigt – nächster Termin {TaskFormat.Due(result, AppClock.Today)}.", InfoSeverity.Success);
+            Message.Show(result.IsCompleted ? F("„{0}“ ist erledigt.", "“{0}” is completed.", task.Content) : F("„{0}“ ist erledigt – nächster Termin {1}.", "“{0}” is completed – next date {1}.", task.Content, TaskFormat.Due(result, AppClock.Today)), InfoSeverity.Success);
         }
     }
 
@@ -487,11 +487,9 @@ internal sealed class TaskCalendar : UserControl
         return button;
     }
 
-    private static readonly string[] MonthNames = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+    /// <summary>"Dezember 2026" / "December 2026" (the domain's names, in the language of the app).</summary>
+    private static string MonthYear(DateOnly date) => Dates.MonthYear(date);
 
-    private static readonly string[] WeekdayNames = ["So.", "Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa."];
-
-    private static string MonthYear(DateOnly date) => $"{MonthNames[date.Month - 1]} {date.Year.ToString(CultureInfo.InvariantCulture)}";
-
-    private static string Weekday(DateOnly date) => WeekdayNames[(int)date.DayOfWeek];
+    /// <summary>"Mo." / "Mon".</summary>
+    private static string Weekday(DateOnly date) => Dates.WeekdayShort(date);
 }

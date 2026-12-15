@@ -68,7 +68,7 @@ public static class TaskService
         var overdue = Overdue();
         if (overdue.Count > 0)
         {
-            groups.Add(new TaskGroup("Überfällig", null, overdue));
+            groups.Add(new TaskGroup(T("Überfällig", "Overdue"), null, overdue));
         }
 
         var open = Open();
@@ -309,7 +309,7 @@ public static class TaskService
         var fresh = Find(task.Id) ?? task;
         if (sectionId is not null && ProjectService.Find(fresh.ProjectId)?.Sections.Any(section => section.Id == sectionId) != true)
         {
-            throw new BusinessException("Diesen Abschnitt gibt es im Projekt nicht.");
+            throw new BusinessException(T("Diesen Abschnitt gibt es im Projekt nicht.", "This section does not exist in the project."));
         }
 
         var saved = fresh;
@@ -347,12 +347,12 @@ public static class TaskService
         var trimmed = text.Trim();
         if (trimmed.Length == 0)
         {
-            throw new BusinessException("Schreib einen Kommentar.", "Comment");
+            throw new BusinessException(T("Schreib einen Kommentar.", "Write a comment."), "Comment");
         }
 
         if (trimmed.Length > 5000)
         {
-            throw new BusinessException("Der Kommentar ist zu lang (höchstens 5000 Zeichen).", "Comment");
+            throw new BusinessException(T("Der Kommentar ist zu lang (höchstens 5000 Zeichen).", "The comment is too long (at most 5000 characters)."), "Comment");
         }
 
         return ChangeAsync(session, () => session.Source.AddCommentAsync(session.Index, Fresh(session, task), trimmed, Author(session), cancellationToken), cancellationToken);
@@ -372,35 +372,35 @@ public static class TaskService
         var content = task.Content.Trim();
         if (content.Length == 0)
         {
-            throw new BusinessException("Gib der Aufgabe einen Namen.", nameof(TaskItem.Content));
+            throw new BusinessException(T("Gib der Aufgabe einen Namen.", "Give the task a name."), nameof(TaskItem.Content));
         }
 
         if (content.Length > MaxContentLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxContentLength} Zeichen).", nameof(TaskItem.Content));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxContentLength), nameof(TaskItem.Content));
         }
 
         if (task.Priority is < 1 or > 4)
         {
-            throw new BusinessException("Die Priorität ist 1 bis 4.", nameof(TaskItem.Priority));
+            throw new BusinessException(T("Die Priorität ist 1 bis 4.", "The priority is 1 to 4."), nameof(TaskItem.Priority));
         }
 
         if (task.Recurrence is { Length: > 0 } rule && !Recurrence.IsValid(rule))
         {
-            throw new BusinessException("Diese Wiederholung kennt MatDo nicht.", nameof(TaskItem.Recurrence));
+            throw new BusinessException(T("Diese Wiederholung kennt MatDo nicht.", "MatDo does not know this repeat."), nameof(TaskItem.Recurrence));
         }
 
         if (task.IsRepeating && task.DueDate is null)
         {
-            throw new BusinessException("Eine Aufgabe, die sich wiederholt, braucht ein Datum.", nameof(TaskItem.DueDate));
+            throw new BusinessException(T("Eine Aufgabe, die sich wiederholt, braucht ein Datum.", "A task that repeats needs a date."), nameof(TaskItem.DueDate));
         }
 
         if (task.DueTime is not null && task.DueDate is null)
         {
-            throw new BusinessException("Eine Uhrzeit braucht ein Datum.", nameof(TaskItem.DueTime));
+            throw new BusinessException(T("Eine Uhrzeit braucht ein Datum.", "A time needs a date."), nameof(TaskItem.DueTime));
         }
 
-        var project = ProjectService.Find(task.ProjectId) ?? throw new BusinessException("Wähle ein Projekt.", nameof(TaskItem.ProjectId));
+        var project = ProjectService.Find(task.ProjectId) ?? throw new BusinessException(T("Wähle ein Projekt.", "Choose a project."), nameof(TaskItem.ProjectId));
         var section = task.SectionId is { } sectionId ? project.Sections.FirstOrDefault(candidate => candidate.Id == sectionId) : null;
         if (task.SectionId is not null && section is null)
         {
@@ -411,16 +411,16 @@ public static class TaskService
         {
             if (parentId == task.Id || TaskRules.DescendantsOf(task.Id, All()).Any(child => child.Id == parentId))
             {
-                throw new BusinessException("Eine Aufgabe kann nicht unter sich selbst liegen.", nameof(TaskItem.ParentId));
+                throw new BusinessException(T("Eine Aufgabe kann nicht unter sich selbst liegen.", "A task cannot be placed under itself."), nameof(TaskItem.ParentId));
             }
 
-            var parent = Find(parentId) ?? throw new BusinessException("Die übergeordnete Aufgabe gibt es nicht mehr.", nameof(TaskItem.ParentId));
+            var parent = Find(parentId) ?? throw new BusinessException(T("Die übergeordnete Aufgabe gibt es nicht mehr.", "The parent task no longer exists."), nameof(TaskItem.ParentId));
             task = task with { ProjectId = parent.ProjectId, SectionId = parent.SectionId };
         }
 
         if (task.Description is { Length: > 10000 })
         {
-            throw new BusinessException("Die Beschreibung ist zu lang (höchstens 10000 Zeichen).", nameof(TaskItem.Description));
+            throw new BusinessException(T("Die Beschreibung ist zu lang (höchstens 10000 Zeichen).", "The description is too long (at most 10000 characters)."), nameof(TaskItem.Description));
         }
 
         var labels = task.Labels.Where(id => LabelService.Find(id) is not null).Distinct(StringComparer.Ordinal).ToList();
@@ -472,5 +472,52 @@ public static class TaskService
             _ => null,
         }).OfType<string>().Distinct().ToList();
         return names.Count == 0 ? "Gespeichert" : string.Join(", ", names) + " geändert";
+    }
+
+    /// <summary>The German words of the journal (data of the list, written by every computer in German) and their English for the history.</summary>
+    private static readonly Dictionary<string, string> JournalWords = new(StringComparer.Ordinal)
+    {
+        ["Angelegt"] = "Created", ["Gespeichert"] = "Saved", ["Ansicht"] = "View", ["Erledigt"] = "Completed", ["Wieder geöffnet"] = "Reopened",
+        ["Eingang angelegt"] = "Inbox created", ["In den Eingang übernommen"] = "Moved into the inbox", ["Mit der übergeordneten Aufgabe verschoben"] = "Moved with the parent task",
+        ["Kommentar hinzugefügt"] = "Comment added", ["Kommentar gelöscht"] = "Comment deleted",
+        ["Name"] = "Name", ["Beschreibung"] = "Description", ["Datum"] = "Date", ["Wiederholung"] = "Repeat", ["Frist"] = "Deadline", ["Priorität"] = "Priority",
+        ["Labels"] = "Labels", ["Projekt"] = "Project", ["Abschnitt"] = "Section", ["Übergeordnete Aufgabe"] = "Parent task", ["Reihenfolge"] = "Order",
+        ["Zuständig"] = "Assignee", ["Schlüsselwörter"] = "Keywords",
+    };
+
+    /// <summary>
+    /// A summary of the journal as the history shows it: the journal keeps it in German (it is data of the list, the same on every computer), an English program shows the words it knows in
+    /// English (<c>Datum, Priorität geändert</c> → <c>Date, Priority changed</c>); a text it does not know (another computer's, MatDo's) is shown as it is.
+    /// </summary>
+    public static string SummaryText(string summary)
+    {
+        if (IsGerman || string.IsNullOrEmpty(summary))
+        {
+            return summary;
+        }
+
+        if (JournalWords.TryGetValue(summary, out var word))
+        {
+            return word;
+        }
+
+        const string Next = "Erledigt, nächster Termin ";
+        if (summary.StartsWith(Next, StringComparison.Ordinal)
+            && DateOnly.TryParseExact(summary[Next.Length..], "dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var next))
+        {
+            return F("Erledigt, nächster Termin {0:d}", "Completed, next date {0:d}", next);
+        }
+
+        const string Changed = " geändert";
+        if (summary.EndsWith(Changed, StringComparison.Ordinal))
+        {
+            var fields = summary[..^Changed.Length].Split(", ");
+            if (fields.All(JournalWords.ContainsKey))
+            {
+                return string.Join(", ", fields.Select(field => JournalWords[field])) + " changed";
+            }
+        }
+
+        return summary;
     }
 }

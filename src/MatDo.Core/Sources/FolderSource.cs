@@ -33,9 +33,9 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
 
     public bool IsServer => false;
 
-    public string? ReadOnlyReason => _root is null ? "Die Liste ist nicht erreichbar." : _readOnlyReason;
+    public string? ReadOnlyReason => _root is null ? T("Die Liste ist nicht erreichbar.", "The list cannot be reached.") : _readOnlyReason;
 
-    private string RootOrThrow => _root ?? throw new StorageException(StorageErrorKind.Unreachable, "Die Liste ist nicht erreichbar.");
+    private string RootOrThrow => _root ?? throw new StorageException(StorageErrorKind.Unreachable, T("Die Liste ist nicht erreichbar.", "The list cannot be reached."));
 
     public async Task OpenAsync(LibraryIndex index, CancellationToken cancellationToken)
     {
@@ -43,7 +43,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         if (Library.Kind == LibraryKind.NetworkShare)
         {
             var address = NetworkShares.Parse(Library.ShareAddress)
-                ?? throw new StorageException(StorageErrorKind.Unreachable, $"„{Library.ShareAddress}“ ist keine Adresse einer Freigabe.");
+                ?? throw new StorageException(StorageErrorKind.Unreachable, F("„{0}“ ist keine Adresse einer Freigabe.", "“{0}” is not the address of a share.", Library.ShareAddress));
             root = await NetworkShares.ConnectAsync(address, Library.UserName, password, Library.Id, cancellationToken);
         }
         else
@@ -58,7 +58,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
 
         if (!Directory.Exists(root))
         {
-            throw new StorageException(StorageErrorKind.Unreachable, $"Der Ordner „{root}“ ist nicht erreichbar.");
+            throw new StorageException(StorageErrorKind.Unreachable, F("Der Ordner „{0}“ ist nicht erreichbar.", "The folder “{0}” cannot be reached.", root));
         }
 
         _root = root;
@@ -66,7 +66,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         // a list of a newer MatDo (a newer format) is only read: this one does not know what the newer one writes
         if (LibraryFiles.ReadManifest(root) is { FormatVersion: > LibraryLayout.FormatVersion } newer)
         {
-            _readOnlyReason = $"Diese Liste stammt von einer neueren MatDo-Version (Format {newer.FormatVersion}) und wird nur gelesen. Aktualisiere MatDo.";
+            _readOnlyReason = F("Diese Liste stammt von einer neueren MatDo-Version (Format {0}) und wird nur gelesen. Aktualisiere MatDo.", "This list comes from a newer MatDo version (format {0}) and is read only. Update MatDo.", newer.FormatVersion);
             Log.Warning($"List {Library.Id}: format {newer.FormatVersion} of a newer MatDo, read only");
             return;
         }
@@ -89,7 +89,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            _readOnlyReason = "In diesen Ordner darf MatDo nicht schreiben – die Liste wird nur gelesen.";
+            _readOnlyReason = T("In diesen Ordner darf MatDo nicht schreiben – die Liste wird nur gelesen.", "MatDo may not write to this folder – the list is read only.");
             Log.Warning($"List {Library.Id}: read only ({ex.GetType().Name})");
         }
     }
@@ -104,7 +104,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         var root = RootOrThrow;
         if (!Directory.Exists(root))
         {
-            throw new StorageException(StorageErrorKind.Unreachable, $"Der Ordner „{root}“ ist nicht erreichbar.");
+            throw new StorageException(StorageErrorKind.Unreachable, F("Der Ordner „{0}“ ist nicht erreichbar.", "The folder “{0}” cannot be reached.", root));
         }
 
         var known = index.Stamps();
@@ -318,7 +318,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
             var current = ReadRecord(LibraryLayout.ToLocal(root, existing.Path), LibraryIndex.KindOf(record)) as T ?? (T)existing.Record;
             if (current.FormatVersion > LibraryLayout.FormatVersion)
             {
-                throw new BusinessException("Das wurde mit einer neueren MatDo-Version gespeichert und lässt sich hier nur lesen. Aktualisiere MatDo.");
+                throw new BusinessException(CoreLanguage.T("Das wurde mit einer neueren MatDo-Version gespeichert und lässt sich hier nur lesen. Aktualisiere MatDo.", "This was saved with a newer MatDo version and can only be read here. Update MatDo."));
             }
 
             if (original is not null && current.Revision != original.Revision)
@@ -331,7 +331,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         }
         else if (original is not null && original.Revision > 0)
         {
-            throw new BusinessException("Das gibt es in der Liste nicht mehr – ein anderer Computer hat es gelöscht.");
+            throw new BusinessException(CoreLanguage.T("Das gibt es in der Liste nicht mehr – ein anderer Computer hat es gelöscht.", "This no longer exists in the list – another computer deleted it."));
         }
         else
         {
@@ -396,7 +396,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     {
         var root = RootOrThrow;
         EnsureWritable();
-        var entry = index.Entry(record) ?? throw new BusinessException("Das gibt es in der Liste nicht mehr.");
+        var entry = index.Entry(record) ?? throw new BusinessException(T("Das gibt es in der Liste nicht mehr.", "This no longer exists in the list."));
         var batch = Path.Combine(LibraryLayout.TrashDirectory(root), AppClock.Now.ToString(TrashStampFormat, CultureInfo.InvariantCulture));
         var records = record switch
         {
@@ -450,13 +450,13 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     }, cancellationToken);
 
     /// <summary>Why the newest check-off of a repeating task cannot be taken back: the task stands on another date than the check-off moved it to (MatDo's <c>cannot_reopen</c>).</summary>
-    public const string MovedSince = "Das lässt sich nicht mehr zurücknehmen – die Aufgabe wurde seitdem verschoben.";
+    public static string MovedSince => T("Das lässt sich nicht mehr zurücknehmen – die Aufgabe wurde seitdem verschoben.", "This can no longer be undone – the task has been moved since.");
 
     public Task<TaskItem> ReopenAsync(LibraryIndex index, TaskItem task, CancellationToken cancellationToken) => GatedAsync(() =>
     {
         // nothing to take back: a repeating task moved since its newest check-off – or an open task without a check-off to undo
         var reopened = TaskRules.Reopen(task)
-            ?? throw new BusinessException(task.Completions.FirstOrDefault()?.NextDue is not null ? MovedSince : "Diese Aufgabe ist nicht erledigt.");
+            ?? throw new BusinessException(task.Completions.FirstOrDefault()?.NextDue is not null ? MovedSince : T("Diese Aufgabe ist nicht erledigt.", "This task is not completed."));
         return Save(index, reopened, task, "Wieder geöffnet", JournalChange.Reopened);
     }, cancellationToken);
 

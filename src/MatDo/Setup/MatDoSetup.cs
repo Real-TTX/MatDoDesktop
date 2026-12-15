@@ -47,7 +47,7 @@ internal static class MatDoSetup
                                                   or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
             {
                 Log.Error(isUninstall ? "Uninstall failed" : "Setup failed", exception);
-                throw new InvalidOperationException($"{exception.Message}\n\nDetails stehen im Protokoll ({AppPaths.LogDirectory}).", exception);
+                throw new InvalidOperationException(F("{0}\n\nDetails stehen im Protokoll ({1}).", "{0}\n\nDetails are in the log ({1}).", exception.Message, AppPaths.LogDirectory), exception);
             }
         });
 
@@ -76,35 +76,40 @@ internal static class MatDoSetup
         {
             MatSetupMode.Uninstall =>
             [
-                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Aufgaben bleiben, wo sie sind; die MatCloud-Liste bleibt in der Cloud."),
+                MatSetupStep.Uninstall(T("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Aufgaben bleiben, wo sie sind; die MatCloud-Liste bleibt in der Cloud.",
+                    "The program, Start menu entry, desktop shortcut and autostart are removed. Your tasks stay where they are; the MatCloud list stays in the cloud.")),
             ],
             MatSetupMode.Update =>
             [
-                MatSetupStep.Welcome(string.Empty, Note("Ein laufendes MatDo wird beendet und danach wieder gestartet. Listen und Einstellungen bleiben erhalten.")),
+                MatSetupStep.Welcome(string.Empty, Note(T("Ein laufendes MatDo wird beendet und danach wieder gestartet. Listen und Einstellungen bleiben erhalten.",
+                    "A running MatDo is closed and started again afterwards. Lists and settings are kept."))),
             ],
             _ =>
             [
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    "MatDo hält deine Aufgaben – mit Schnelleingabe, Projekten, Labels und Erinnerungen – auf diesem Computer, in der MatCloud, auf der NAS (mehrere Computer sehen dieselbe Liste) oder auf deinem MatDo-Server. Alles liegt als lesbare JSON-Dateien.",
-                    Note($"Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{programFolder}")),
+                    T("MatDo hält deine Aufgaben – mit Schnelleingabe, Projekten, Labels und Erinnerungen – auf diesem Computer, in der MatCloud, auf der NAS (mehrere Computer sehen dieselbe Liste) oder auf deinem MatDo-Server. Alles liegt als lesbare JSON-Dateien.",
+                        "MatDo keeps your tasks – with quick add, projects, labels and reminders – on this computer, in MatCloud, on the NAS (several computers see the same list) or on your MatDo server. Everything is stored as readable JSON files."),
+                    Note(F("Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{0}", "Installed for your user account – without administrator rights – to\n{0}", programFolder))),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],
         };
 
         var finish = isUninstall
             ? MatSetupStep.Finish(UninstalledText(deleteData: false), offersStart: false)
-            : MatSetupStep.Finish($"{AppInfo.DisplayName} {AppInfo.Version} ist installiert. Öffne es über das Startmenü oder das Symbol im Infobereich.");
+            : MatSetupStep.Finish(F("{0} {1} ist installiert. Öffne es über das Startmenü oder das Symbol im Infobereich.",
+                "{0} {1} is installed. Open it from the Start menu or the icon in the notification area.", AppInfo.DisplayName, AppInfo.Version));
         var version = isUninstall ? installedVersion ?? AppInfo.Version : AppInfo.Version;
         var window = new MatSetupWindow(new MatSetup(AppInfo.DisplayName, version, AppInfo.Channel, mode, steps, work)
         {
             Logo = Ui.Logo,
             WordMark = WordMark(),
-            InstalledVersion = installedVersion ?? "eine ältere Version",
+            InstalledVersion = installedVersion ?? T("eine ältere Version", "an older version"),
             Finish = finish,
-            DeleteDataText = "Auch meine Listen und Einstellungen löschen",
-            DeleteDataDescription = "Die Listen, Passwörter, Zugänge, der Index und die Einstellungen auf diesem Computer. Ohne Haken bleiben sie für eine spätere Installation erhalten. Deine Aufgaben werden nie gelöscht.",
+            DeleteDataText = T("Auch meine Listen und Einstellungen löschen", "Also delete my lists and settings"),
+            DeleteDataDescription = T("Die Listen, Passwörter, Zugänge, der Index und die Einstellungen auf diesem Computer. Ohne Haken bleiben sie für eine spätere Installation erhalten. Deine Aufgaben werden nie gelöscht.",
+                "The lists, passwords, access keys, the index and the settings on this computer. Unchecked, they are kept for a later install. Your tasks are never deleted."),
         });
         return window;
     }
@@ -118,17 +123,17 @@ internal static class MatDoSetup
         var config = InstallerOptions.Config;
         if (config.Autostart is { } autostart)
         {
-            yield return MatSetupOption.Autostart("Im Infobereich, ohne Fenster – hält die Liste aktuell und erinnert") with { IsOn = autostart.Default };
+            yield return MatSetupOption.Autostart(T("Im Infobereich, ohne Fenster – hält die Liste aktuell und erinnert", "In the notification area, without a window – keeps the list up to date and reminds you")) with { IsOn = autostart.Default };
         }
 
         if (config.DesktopShortcut is { } shortcut)
         {
-            yield return MatSetupOption.DesktopShortcut("Ein Startmenü-Eintrag wird immer angelegt") with { IsOn = shortcut.Default };
+            yield return MatSetupOption.DesktopShortcut(T("Ein Startmenü-Eintrag wird immer angelegt", "A Start menu entry is always created")) with { IsOn = shortcut.Default };
         }
 
         if (config.AutomaticUpdates is { } updates)
         {
-            yield return MatSetupOption.AutomaticUpdates("Neue Versionen ohne Rückfrage, MatDo startet danach neu") with { IsOn = updates.Default };
+            yield return MatSetupOption.AutomaticUpdates(T("Neue Versionen ohne Rückfrage, MatDo startet danach neu", "New versions without asking, then MatDo restarts")) with { IsOn = updates.Default };
         }
 
         // MatDo opens no files: installer.json offers no file types, so there is no switch for them.
@@ -159,5 +164,7 @@ internal static class MatDoSetup
     }
 
     private static string UninstalledText(bool deleteData) =>
-        deleteData ? "Programm und Listen wurden entfernt. Deine Aufgaben sind unberührt." : "Das Programm wurde entfernt. Deine Listen bleiben erhalten.";
+        deleteData
+            ? T("Programm und Listen wurden entfernt. Deine Aufgaben sind unberührt.", "The program and lists were removed. Your tasks are untouched.")
+            : T("Das Programm wurde entfernt. Deine Listen bleiben erhalten.", "The program was removed. Your lists are kept.");
 }

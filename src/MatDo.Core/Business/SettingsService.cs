@@ -73,19 +73,19 @@ public static class SettingsService
     {
         if (settings.WatchIntervalSeconds is < 3 or > 3600)
         {
-            throw new BusinessException("Nach Änderungen sehen: alle 3 bis 3600 Sekunden.", nameof(AppSettings.WatchIntervalSeconds));
+            throw new BusinessException(T("Nach Änderungen sehen: alle 3 bis 3600 Sekunden.", "Check for changes: every 3 to 3600 seconds."), nameof(AppSettings.WatchIntervalSeconds));
         }
 
         if (settings.QuickAddHotkey.Trim().Length > 0)
         {
             var hotkey = HotkeyService.Parse(settings.QuickAddHotkey)
-                ?? throw new BusinessException("Das ist kein Tastenkürzel (z. B. Strg+Alt+A).", nameof(AppSettings.QuickAddHotkey));
+                ?? throw new BusinessException(T("Das ist kein Tastenkürzel (z. B. Strg+Alt+A).", "That is not a shortcut (e.g. Ctrl+Alt+A)."), nameof(AppSettings.QuickAddHotkey));
             HotkeyService.Validate(hotkey);
         }
 
         if (!Enum.IsDefined(settings.Theme))
         {
-            throw new BusinessException("Diese Auswahl gibt es nicht.");
+            throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."));
         }
     }
 }

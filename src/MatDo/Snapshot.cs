@@ -23,6 +23,9 @@ internal static class Snapshot
 {
     public const string Argument = "--snapshot";
 
+    /// <summary>"--language en" draws the pictures in English (German without it).</summary>
+    public const string LanguageArgument = "--language";
+
     /// <summary>What every picture shows as version, channel and computer.</summary>
     public const string Version = "1.0.0";
 
@@ -67,16 +70,19 @@ internal static class Snapshot
         var index = Array.IndexOf(args, Argument);
         if (index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
         {
-            Console.Error.WriteLine($"Usage: MatDo {Argument} <folder>");
+            Console.Error.WriteLine($"Usage: MatDo {Argument} <folder> [{LanguageArgument} de|en]");
             return 2;
         }
 
         var folder = Path.GetFullPath(args[index + 1]);
+        // the pictures are German (docs/images) unless "--language en" asks for the English ones, whatever the language of the machine
+        var language = Array.IndexOf(args, LanguageArgument) is var at and >= 0 && at + 1 < args.Length ? MatLanguage.Normalize(args[at + 1]) ?? MatLanguage.German : MatLanguage.German;
         AppBuilder.Configure<App>()
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .SetupWithoutStarting();
         AvaloniaSynchronizationContext.InstallIfNeeded();
+        App.ApplyLanguage(language);
 
         int exitCode;
         try
@@ -201,9 +207,11 @@ internal static class Snapshot
     private static void CreateSamples()
     {
         var folder = Path.Combine(AppPaths.DataDirectory, "Privat");
+        // the setting Language is the one the pictures are drawn in (the row shows it chosen, without "Restart now")
+        SettingsService.Update(settings => settings with { Language = MatLanguage.Setting });
         Wait(SampleLibrary.CreateAsync(folder));
-        LibraryService.Save(new LibraryInput { Name = "Familie auf der NAS", Kind = LibraryKind.NetworkShare, ShareAddress = @"\\nas\familie\Aufgaben", UserName = "anna" });
-        LibraryService.Save(new LibraryInput { Name = "Firma", Kind = LibraryKind.MatDo, ServerUrl = "https://do.example.com", Token = "mdo_snapshot", AccountName = "Anna Berger" });
+        LibraryService.Save(new LibraryInput { Name = T("Familie auf der NAS", "Family on the NAS"), Kind = LibraryKind.NetworkShare, ShareAddress = T(@"\\nas\familie\Aufgaben", @"\\nas\family\tasks"), UserName = "anna" });
+        LibraryService.Save(new LibraryInput { Name = T("Firma", "Company"), Kind = LibraryKind.MatDo, ServerUrl = "https://do.example.com", Token = "mdo_snapshot", AccountName = "Anna Berger" });
     }
 
     private static void RenderMainWindow(string folder, string theme, SnapshotReport report)
@@ -226,7 +234,7 @@ internal static class Snapshot
         Shot("main-inbox");
         window.ShowUpcoming();
         Shot("main-upcoming");
-        var haus = ProjectService.List().First(project => project.Name == "Haus und Garten");
+        var haus = ProjectService.List().First(project => project.Name == T("Haus und Garten", "Home and garden"));
         window.ShowProject(haus.Id);
         Shot("main-project");
 
@@ -247,7 +255,7 @@ internal static class Snapshot
         window.MouseMove(new Point(grab.X + 20, grab.Y + 12));
         window.MouseMove(into);
         Shot("main-board-drag");
-        var arbeitItem = window.Menu.ItemOf(Controls.TaskSidebar.ProjectKey(ProjectService.List().First(project => project.Name == "Arbeit").Id))!;
+        var arbeitItem = window.Menu.ItemOf(Controls.TaskSidebar.ProjectKey(ProjectService.List().First(project => project.Name == T("Arbeit", "Work")).Id))!;
         window.MouseMove(arbeitItem.TranslatePoint(new Point(60, 12), window)!.Value);
         Shot("main-board-drag-menu");
         window.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null);
@@ -263,7 +271,7 @@ internal static class Snapshot
         window.TasksPage.Calendar.SetWeek(false);
         Wait(ProjectService.SetViewAsync(ProjectService.Find(haus.Id)!, ProjectViews.List));
 
-        var task = TaskService.All().First(item => item.Content == "Angebot für Becker schreiben");
+        var task = TaskService.All().First(item => item.Content == T("Angebot für Becker schreiben", "Write the quote for Becker"));
         window.ShowTaskForm(task.Id);
         Shot("main-task", waitLonger: true);
         window.TaskForm.Tabs.SelectedIndex = 2;
@@ -273,14 +281,14 @@ internal static class Snapshot
         window.GoBack();
 
         window.ShowToday();
-        window.TasksPage.QuickAdd.Box.Text = "Blumen gießen morgen 18 Uhr #Haus und Garten @wichtig p2 jeden Freitag";
+        window.TasksPage.QuickAdd.Box.Text = T("Blumen gießen morgen 18 Uhr #Haus und Garten @wichtig p2 jeden Freitag", "Water the plants tomorrow 6 pm #Home and garden @important p2 every friday");
         Wait(window.TasksPage.QuickAdd.RefreshMarksAsync());
         Shot("main-quick-add");
         window.TasksPage.QuickAdd.Box.Text = "";
 
         window.ShowFilters();
         Shot("main-filters");
-        window.ShowLabel(LabelService.List().First(label => label.Name == "wichtig").Id);
+        window.ShowLabel(LabelService.List().First(label => label.Name == T("wichtig", "important")).Id);
         Shot("main-label");
         window.ShowCompleted();
         Shot("main-completed");
@@ -331,7 +339,7 @@ internal static class Snapshot
         Settle(window);
 
         var quick = Dialogs.QuickAddWindow.Open();
-        quick.Box.Box.Text = "Zahnarzttermin vereinbaren übermorgen 10 Uhr @telefon";
+        quick.Box.Box.Text = T("Zahnarzttermin vereinbaren übermorgen 10 Uhr @telefon", "Book a dentist appointment the day after tomorrow 10 am @phone");
         Wait(quick.Box.RefreshMarksAsync());
         Settle(quick, waitLonger: true);
         Save(quick, folder, $"quick-add-window-{theme}.png", report);

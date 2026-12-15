@@ -27,8 +27,8 @@ internal sealed class ColorChoice : WrapPanel
                 Content = new Panel { Width = 24, Height = 24, Children = { TaskCells.Dot(hex, 24), check } },
                 Padding = new Thickness(3),
             }.Themed("MatButton.Icon");
-            AutomationProperties.SetName(button, name);
-            ToolTip.SetTip(button, name);
+            AutomationProperties.SetName(button, NameOf(name));
+            ToolTip.SetTip(button, NameOf(name));
             var chosen = hex;
             button.Click += (_, _) => Selected = chosen;
             _buttons.Add((hex, button, check));
@@ -36,8 +36,29 @@ internal sealed class ColorChoice : WrapPanel
         }
 
         Selected = _selected;
-        AutomationProperties.SetName(this, "Farbe");
+        AutomationProperties.SetName(this, T("Farbe", "Color"));
     }
+
+    /// <summary>The name of a colour of MatDo's palette (the domain names them in German) in the language of the app.</summary>
+    internal static string NameOf(string name) => name switch
+    {
+        "Rot" => T("Rot", "Red"),
+        "Orange" => T("Orange", "Orange"),
+        "Gelb" => T("Gelb", "Yellow"),
+        "Hellgrün" => T("Hellgrün", "Light green"),
+        "Grün" => T("Grün", "Green"),
+        "Petrol" => T("Petrol", "Teal"),
+        "Himmelblau" => T("Himmelblau", "Sky blue"),
+        "Blau" => T("Blau", "Blue"),
+        "Violett" => T("Violett", "Violet"),
+        "Lila" => T("Lila", "Purple"),
+        "Pink" => T("Pink", "Pink"),
+        "Beere" => T("Beere", "Berry"),
+        "Lachs" => T("Lachs", "Salmon"),
+        "Grau" => T("Grau", "Gray"),
+        "Taupe" => T("Taupe", "Taupe"),
+        _ => name,
+    };
 
     /// <summary>The colour chosen (one of the palette).</summary>
     public string Selected

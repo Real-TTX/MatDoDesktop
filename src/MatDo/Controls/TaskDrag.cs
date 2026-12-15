@@ -57,7 +57,7 @@ internal sealed class TaskDrag
         {
             body.Children.Add(new TextBlock
             {
-                Text = children == 1 ? "mit 1 Unteraufgabe" : $"mit {children.ToString(CultureInfo.InvariantCulture)} Unteraufgaben",
+                Text = children == 1 ? T("mit 1 Unteraufgabe", "with 1 sub-task") : F("mit {0} Unteraufgaben", "with {0} sub-tasks", children.ToString(CultureInfo.InvariantCulture)),
                 FontSize = MatTokens.Type.FsXs,
             }.Themed("MatText.Muted"));
         }
@@ -207,7 +207,7 @@ internal sealed class TaskDrag
         var task = Task;
         if (await run(() => TaskDrops.DropAsync(task, target)) && message is not null)
         {
-            message.Show(target == TaskSidebar.TodayKey ? $"„{task.Content}“ ist jetzt für heute geplant." : $"„{task.Content}“ ist jetzt in „{where}“.", InfoSeverity.Success);
+            message.Show(target == TaskSidebar.TodayKey ? F("„{0}“ ist jetzt für heute geplant.", "“{0}” is now planned for today.", task.Content) : F("„{0}“ ist jetzt in „{1}“.", "“{0}” is now in “{1}”.", task.Content, where), InfoSeverity.Success);
         }
 
         return true;
@@ -269,7 +269,7 @@ internal static class TaskDrops
     {
         if (key == TaskSidebar.TodayKey)
         {
-            return task.DueDate == AppClock.Today ? null : "Heute";
+            return task.DueDate == AppClock.Today ? null : T("Heute", "Today");
         }
 
         var project = key == TaskSidebar.InboxKey ? ProjectService.Inbox() : TaskSidebar.ProjectIdOf(key) is { } id ? ProjectService.Find(id) : null;
@@ -287,7 +287,7 @@ internal static class TaskDrops
         var project = key == TaskSidebar.InboxKey ? ProjectService.Inbox() : TaskSidebar.ProjectIdOf(key) is { } id ? ProjectService.Find(id) : null;
         if (project is null)
         {
-            throw new BusinessException("Dieses Projekt gibt es nicht mehr.");
+            throw new BusinessException(T("Dieses Projekt gibt es nicht mehr.", "This project no longer exists."));
         }
 
         await TaskService.MoveToProjectAsync(task, project.Id);
@@ -297,6 +297,6 @@ internal static class TaskDrops
     public static string Day(DateOnly day)
     {
         var today = AppClock.Today;
-        return day == today ? "Heute" : day == today.AddDays(1) ? "Morgen" : Dates.Short(day);
+        return day == today ? T("Heute", "Today") : day == today.AddDays(1) ? T("Morgen", "Tomorrow") : Dates.Short(day);
     }
 }
