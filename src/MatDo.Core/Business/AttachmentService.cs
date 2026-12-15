@@ -16,7 +16,7 @@ public static class AttachmentService
         : T("Keine Liste geöffnet.", "No list is open.");
 
     /// <summary>The attachments of a task, oldest first; empty for a new task or a list without attachments.</summary>
-    public static async Task<IReadOnlyList<TaskAttachment>> ListAsync(TaskItem task, CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<AttachedFile>> ListAsync(TaskItem task, CancellationToken cancellationToken = default)
     {
         if (LibraryService.Session is not { } session || task.Id.Length == 0 || session.Source.AttachmentsUnavailableReason is not null)
         {
@@ -25,7 +25,7 @@ public static class AttachmentService
 
         try
         {
-            return await session.Source.AttachmentsAsync(task.Id, cancellationToken);
+            return await session.Source.AttachmentsAsync(session.Index, task.Id, cancellationToken);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or StorageException)
         {
@@ -41,8 +41,8 @@ public static class AttachmentService
     public static async Task<AttachResult> AddFilesAsync(TaskItem task, IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
     {
         var session = Writable(task);
-        var count = (await session.Source.AttachmentsAsync(task.Id, cancellationToken)).Count;
-        var added = new List<TaskAttachment>();
+        var count = (await session.Source.AttachmentsAsync(session.Index, task.Id, cancellationToken)).Count;
+        var added = new List<AttachedFile>();
         var refused = new List<RefusedFile>();
         foreach (var path in paths.Distinct(StringComparer.Ordinal))
         {
@@ -62,7 +62,7 @@ public static class AttachmentService
             try
             {
                 await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true);
-                if (AttachmentRules.Check(name, stream.Length, count) is { } reason)
+                if (AttachmentText.Check(name, stream.Length, count) is { } reason)
                 {
                     refused.Add(new RefusedFile(name, reason));
                     continue;
@@ -82,12 +82,12 @@ public static class AttachmentService
     }
 
     /// <summary>A picture from the clipboard (a screenshot) as <c>Bild 2026-12-15 081500.png</c>.</summary>
-    public static async Task<TaskAttachment> AddPictureAsync(TaskItem task, byte[] png, CancellationToken cancellationToken = default)
+    public static async Task<AttachedFile> AddPictureAsync(TaskItem task, byte[] png, CancellationToken cancellationToken = default)
     {
         var session = Writable(task);
         var name = $"{T("Bild", "Picture")} {AppClock.Now:yyyy-MM-dd HHmmss}.png";
-        var count = (await session.Source.AttachmentsAsync(task.Id, cancellationToken)).Count;
-        if (AttachmentRules.Check(name, png.LongLength, count) is { } reason)
+        var count = (await session.Source.AttachmentsAsync(session.Index, task.Id, cancellationToken)).Count;
+        if (AttachmentText.Check(name, png.LongLength, count) is { } reason)
         {
             throw new BusinessException(reason);
         }
@@ -97,10 +97,15 @@ public static class AttachmentService
     }
 
     /// <summary>Moves an attachment into the trash of the list.</summary>
-    public static Task RemoveAsync(TaskAttachment attachment, CancellationToken cancellationToken = default)
+    public static Task RemoveAsync(AttachedFile attachment, CancellationToken cancellationToken = default)
     {
         var session = LibraryService.RequireSession();
         EnsureAvailable(session);
+        if (!attachment.CanRemove)
+        {
+            throw new BusinessException(T("Einen Anhang entfernt nur, wer ihn angehängt hat.", "Only the person who added an attachment can remove it."));
+        }
+
         return TaskService.ChangeAsync(session, async () =>
         {
             await session.Source.RemoveAttachmentAsync(session.Index, attachment, cancellationToken);
@@ -109,7 +114,7 @@ public static class AttachmentService
     }
 
     /// <summary>Opens an attachment with the system's program for it; never a program or a script (save it and look at it first).</summary>
-    public static async Task OpenAsync(TaskAttachment attachment, CancellationToken cancellationToken = default)
+    public static async Task OpenAsync(AttachedFile attachment, CancellationToken cancellationToken = default)
     {
         if (AttachmentRules.IsProgram(attachment.Name))
         {
@@ -123,7 +128,7 @@ public static class AttachmentService
     }
 
     /// <summary>A copy of an attachment at <paramref name="target"/> (Speichern unter …; an existing file there is replaced – the dialog asked).</summary>
-    public static async Task SaveCopyAsync(TaskAttachment attachment, string target, CancellationToken cancellationToken = default)
+    public static async Task SaveCopyAsync(AttachedFile attachment, string target, CancellationToken cancellationToken = default)
     {
         var session = LibraryService.RequireSession();
         var file = await session.Source.LocalFileOfAsync(attachment, cancellationToken);

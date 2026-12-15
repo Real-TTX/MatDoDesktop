@@ -509,14 +509,14 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
             "The MatCloud list does not carry attachments yet – they would not reach your other devices. Attach files in a folder or NAS list.")
         : null;
 
-    public Task<IReadOnlyList<TaskAttachment>> AttachmentsAsync(string taskId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<AttachedFile>> AttachmentsAsync(LibraryIndex index, string taskId, CancellationToken cancellationToken)
     {
         if (_root is not { } root || !LibraryLayout.IsSafeFolderId(taskId))
         {
-            return Task.FromResult<IReadOnlyList<TaskAttachment>>([]);
+            return Task.FromResult<IReadOnlyList<AttachedFile>>([]);
         }
 
-        return Task.Run<IReadOnlyList<TaskAttachment>>(() =>
+        return Task.Run<IReadOnlyList<AttachedFile>>(() =>
         {
             var directory = new DirectoryInfo(LibraryLayout.ToLocal(root, LibraryLayout.AttachmentFolderOf(taskId)));
             if (!directory.Exists)
@@ -526,12 +526,12 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
 
             return [.. directory.EnumerateFiles()
                 .Where(file => LibraryLayout.IsAttachmentName(file.Name))
-                .Select(file => new TaskAttachment(taskId, file.Name, file.Name, file.Length, new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero).ToLocalTime()))
+                .Select(file => new AttachedFile(taskId, file.Name, file.Name, file.Length, new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero).ToLocalTime()))
                 .OrderBy(attachment => attachment.AddedAt).ThenBy(attachment => attachment.Name, StringComparer.CurrentCultureIgnoreCase)];
         }, cancellationToken);
     }
 
-    public Task<TaskAttachment> AddAttachmentAsync(LibraryIndex index, TaskItem task, string name, Stream content, CancellationToken cancellationToken) => GatedAsync(() =>
+    public Task<AttachedFile> AddAttachmentAsync(LibraryIndex index, TaskItem task, string name, Stream content, CancellationToken cancellationToken) => GatedAsync(() =>
     {
         var root = RootOrThrow;
         EnsureWritable();
@@ -560,7 +560,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
                     File.Move(temporary, target);
                     var attached = Path.GetFileName(target);
                     Journal(new JournalEntry { Change = JournalChange.Saved, Path = LibraryLayout.Join(LibraryLayout.AttachmentFolderOf(task.Id), attached), Id = task.Id, Summary = "Anhang hinzugefügt" });
-                    return new TaskAttachment(task.Id, attached, attached, size, AppClock.Now);
+                    return new AttachedFile(task.Id, attached, attached, size, AppClock.Now);
                 }
                 catch (IOException) when (attempt < 5 && File.Exists(target))
                 {
@@ -577,7 +577,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         }
     }, cancellationToken);
 
-    public Task RemoveAttachmentAsync(LibraryIndex index, TaskAttachment attachment, CancellationToken cancellationToken) => GatedAsync(() =>
+    public Task RemoveAttachmentAsync(LibraryIndex index, AttachedFile attachment, CancellationToken cancellationToken) => GatedAsync(() =>
     {
         var root = RootOrThrow;
         EnsureWritable();
@@ -603,7 +603,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         return true;
     }, cancellationToken);
 
-    public Task<string> LocalFileOfAsync(TaskAttachment attachment, CancellationToken cancellationToken)
+    public Task<string> LocalFileOfAsync(AttachedFile attachment, CancellationToken cancellationToken)
     {
         var file = LibraryLayout.ToLocal(RootOrThrow, AttachmentPathOf(attachment));
         return File.Exists(file) ? Task.FromResult(file) : throw new BusinessException(T("Diesen Anhang gibt es nicht mehr.", "This attachment no longer exists."));
@@ -622,7 +622,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         }
     }
 
-    private static string AttachmentPathOf(TaskAttachment attachment) =>
+    private static string AttachmentPathOf(AttachedFile attachment) =>
         LibraryLayout.IsSafeFolderId(attachment.TaskId) && LibraryLayout.IsAttachmentName(attachment.Id)
             ? LibraryLayout.Join(LibraryLayout.AttachmentFolderOf(attachment.TaskId), attachment.Id)
             : throw new BusinessException(T("Diesen Anhang gibt es nicht mehr.", "This attachment no longer exists."));

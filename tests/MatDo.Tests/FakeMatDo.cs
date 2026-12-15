@@ -48,6 +48,12 @@ internal sealed class FakeMatDo : HttpMessageHandler
     /// <summary>The network is away: every call fails as if the server could not be reached.</summary>
     public bool IsOffline { get; set; }
 
+    /// <summary>A MatDo without attachments (<c>me</c> does not name the feature).</summary>
+    public bool WithoutAttachments { get; set; }
+
+    /// <summary>The bytes of the attachments by their ids.</summary>
+    public Dictionary<string, byte[]> Files { get; } = [];
+
     /// <summary>An older MatDo without the app API (device/start answers 404).</summary>
     public bool WithoutAppApi { get; set; }
 
@@ -151,7 +157,8 @@ internal sealed class FakeMatDo : HttpMessageHandler
 
         path = path["/api/apps/v1/".Length..];
         var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
-        var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken)) as JsonObject;
+        var bytes = request.Content is null ? null : await request.Content.ReadAsByteArrayAsync(cancellationToken);
+        var body = bytes is null || request.Content!.Headers.ContentType?.MediaType == "application/octet-stream" ? null : JsonNode.Parse(bytes) as JsonObject;
         lock (_gate)
         {
             Requests.Add($"{request.Method} {path}");
@@ -171,7 +178,7 @@ internal sealed class FakeMatDo : HttpMessageHandler
             {
                 ("GET", ["me"]) => Answer(HttpStatusCode.OK, new { id = "1", name = "Anna", email = "anna@example.com", timeZone = "Europe/Berlin", language = "de",
                     today = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd"), keywords = new { project = new[] { "Projekt" }, label = new[] { "Label" }, priority = new[] { "Priorität" } },
-                    features = new[] { "quick", "parse", "teams", "comments", "events" } }),
+                    features = WithoutAttachments ? new[] { "quick", "parse", "teams", "comments", "events" } : new[] { "quick", "parse", "teams", "comments", "events", "attachments" } }),
                 ("GET", ["changes"]) => Changes(query["since"]),
                 ("POST", ["projects"]) => SaveProject(body!, null),
                 ("PATCH", ["projects", var id]) => Projects.ContainsKey(id) ? SaveProject(body!, id) : NotFound(),
@@ -195,6 +202,9 @@ internal sealed class FakeMatDo : HttpMessageHandler
                 ("DELETE", ["tasks", var id]) => Tasks.ContainsKey(id) ? DeleteTask(id) : NotFound(),
                 ("POST", ["tasks", var id, "comments"]) => Tasks.ContainsKey(id) ? Comment(id, body!) : NotFound(),
                 ("DELETE", ["tasks", var id, "comments", var commentId]) => Tasks.ContainsKey(id) ? Uncomment(id, commentId) : NotFound(),
+                ("POST", ["tasks", var id, "attachments"]) => Tasks.ContainsKey(id) ? Attach(id, query["name"] ?? "", bytes ?? [], "1", "Anna") : NotFound(),
+                ("GET", ["attachments", var id]) => Files.TryGetValue(id, out var file) ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(file) } : NotFound(),
+                ("DELETE", ["attachments", var id]) => Unattach(id),
                 _ => NotFound(),
             };
         }
@@ -521,6 +531,50 @@ internal sealed class FakeMatDo : HttpMessageHandler
         var task = Tasks[id];
         Tasks[id] = Stamp(task with { Comments = [.. task.Comments.Where(comment => comment.Id != commentId)] });
         return Answer(HttpStatusCode.OK, Tasks[id]);
+    }
+
+    /// <summary>An attachment as MatDo makes it: a program is refused (422 name), the task answers with it.</summary>
+    private HttpResponseMessage Attach(string taskId, string name, byte[] bytes, string byId, string by)
+    {
+        if (AttachmentRules.IsProgram(name))
+        {
+            return Answer(HttpStatusCode.UnprocessableEntity, new { error = "invalid", message = "Programme und Skripte lassen sich nicht anhängen.", field = "name" });
+        }
+
+        AttachAs(taskId, name, bytes, byId, by);
+        return Answer(HttpStatusCode.Created, Tasks[taskId]);
+    }
+
+    /// <summary>An attachment of someone (another member of a team: <paramref name="byId"/> other than "1").</summary>
+    public string AttachAs(string taskId, string name, byte[] bytes, string byId, string by)
+    {
+        lock (_gate)
+        {
+            var id = NextId();
+            Files[id] = bytes;
+            var task = Tasks[taskId];
+            var attachment = new TaskAttachment { Id = id, Name = name, Size = bytes.LongLength, ContentType = "application/octet-stream", CreatedAt = DateTimeOffset.UtcNow, CreatedBy = by, CreatedById = byId };
+            Tasks[taskId] = Stamp(task with { Attachments = [.. task.Attachments ?? [], attachment] });
+            return id;
+        }
+    }
+
+    private HttpResponseMessage Unattach(string attachmentId)
+    {
+        var task = Tasks.Values.FirstOrDefault(item => (item.Attachments ?? []).Any(attachment => attachment.Id == attachmentId));
+        if (task is null)
+        {
+            return NotFound();
+        }
+
+        if (task.Attachments!.Single(attachment => attachment.Id == attachmentId).CreatedById != "1")
+        {
+            return Answer(HttpStatusCode.Forbidden, new { error = "forbidden", message = "Einen Anhang entfernt nur, wer ihn angehängt hat." });
+        }
+
+        Files.Remove(attachmentId);
+        Tasks[task.Id] = Stamp(task with { Attachments = [.. task.Attachments!.Where(attachment => attachment.Id != attachmentId)] });
+        return Answer(HttpStatusCode.OK, Tasks[task.Id]);
     }
 
     // ---- Helpers -----------------------------------------------------------------------------------------------------

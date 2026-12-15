@@ -8,7 +8,7 @@ namespace MatDo.Tests;
 /// <summary>
 /// Attachments of folder lists (docs/ATTACHMENTS.md): the files of <c>Anhänge/&lt;task id&gt;/</c> with a journal line, a taken name numbered, the limits (size,
 /// programs, folders, how many), open / save a copy / remove into the trash, deleting a task takes them along, another computer sees them, a file put there
-/// by hand counts; the MatCloud list and MatDo lists take none (yet).
+/// by hand counts; the MatCloud list takes none (yet); MatDo lists: MatDoAttachmentTests.
 /// </summary>
 public sealed class AttachmentTests : IDisposable
 {
@@ -75,8 +75,8 @@ public sealed class AttachmentTests : IDisposable
         Assert.Contains("Programme", result.Refused[1].Reason, StringComparison.Ordinal);
         Assert.Contains("Ordner", result.Refused[3].Reason, StringComparison.Ordinal);
 
-        Assert.Null(AttachmentRules.Check("Bild.png", AttachmentRules.MaxBytes, AttachmentRules.MaxPerTask - 1));
-        Assert.NotNull(AttachmentRules.Check("Bild.png", 10, AttachmentRules.MaxPerTask));
+        Assert.Null(AttachmentText.Check("Bild.png", AttachmentRules.MaxBytes, AttachmentRules.MaxPerTask - 1));
+        Assert.NotNull(AttachmentText.Check("Bild.png", 10, AttachmentRules.MaxPerTask));
         Assert.True(AttachmentRules.IsProgram("RUN.CMD"));
         Assert.True(AttachmentRules.IsProgram("tool.exe."));
         Assert.False(AttachmentRules.IsProgram("Bericht.docx"));
@@ -195,13 +195,11 @@ public sealed class AttachmentTests : IDisposable
     }
 
     [Fact]
-    public void The_matcloud_list_and_matdo_lists_take_no_attachments_yet()
+    public void The_matcloud_list_takes_no_attachments_yet()
     {
         using var cloud = new FolderSource(new Library { Name = "MatCloud", Kind = LibraryKind.Cloud, FolderPath = _data.Path_("cloud") }, Guid.NewGuid(), "ANNA-PC", null);
         using var folder = new FolderSource(new Library { Name = "Privat", Kind = LibraryKind.Folder, FolderPath = _data.Path_("privat") }, Guid.NewGuid(), "ANNA-PC", null);
-        using var matDo = new MatDoSource(new Library { Name = "Firma", Kind = LibraryKind.MatDo, ServerUrl = "https://do.example.com" }, "mdo_test");
         Assert.Contains("MatCloud", cloud.AttachmentsUnavailableReason, StringComparison.Ordinal);
         Assert.Null(folder.AttachmentsUnavailableReason);
-        Assert.Contains("MatDo", matDo.AttachmentsUnavailableReason, StringComparison.Ordinal);
     }
 }

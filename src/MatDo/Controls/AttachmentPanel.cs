@@ -51,7 +51,7 @@ public sealed class AttachmentPanel : UserControl
 
     internal Button PasteButton => _paste;
 
-    internal IReadOnlyList<TaskAttachment> Shown { get; private set; } = [];
+    internal IReadOnlyList<AttachedFile> Shown { get; private set; } = [];
 
     /// <summary>True when files can be attached to the task now (a saved task, a list that takes them and can be written).</summary>
     public bool CanAttach => _task.Id.Length > 0 && AttachmentService.UnavailableReason is null && LibraryService.CanWrite;
@@ -168,7 +168,7 @@ public sealed class AttachmentPanel : UserControl
         Message.Show(result.Added.Count == 0 ? refused : $"{added} {refused}", InfoSeverity.Warning);
     }
 
-    private Control Row(TaskAttachment attachment)
+    private Control Row(AttachedFile attachment)
     {
         var writable = CanAttach;
         var isProgram = AttachmentRules.IsProgram(attachment.Name);
@@ -178,9 +178,9 @@ public sealed class AttachmentPanel : UserControl
         var save = IconButton("download", T("Speichern unter …", "Save as …"));
         save.Click += async (_, _) => await SaveAsAsync(attachment);
         var remove = IconButton("trash", T("Entfernen", "Remove"));
-        remove.IsEnabled = writable;
+        remove.IsEnabled = writable && attachment.CanRemove;
         remove.Click += async (_, _) => await RemoveAsync(attachment);
-        var details = $"{Format.Bytes(attachment.Size)} · {Formats.When(attachment.AddedAt)}" + (isProgram ? T(" · ein Programm: nur speichern", " · a program: save only") : "");
+        var details = $"{Format.Bytes(attachment.Size)}{(attachment.AddedBy is { Length: > 0 } by ? $" · {by}" : "")} · {Formats.When(attachment.AddedAt)}" + (isProgram ? T(" · ein Programm: nur speichern", " · a program: save only") : "");
         var name = new TextBlock { Text = attachment.Name, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.SemiBold };
         ToolTip.SetTip(name, attachment.Name);
         var row = new DockPanel
@@ -221,7 +221,7 @@ public sealed class AttachmentPanel : UserControl
         await AddFilesAsync(paths);
     }
 
-    private async Task SaveAsAsync(TaskAttachment attachment)
+    private async Task SaveAsAsync(AttachedFile attachment)
     {
         var extension = Path.GetExtension(attachment.Name);
         var typeName = extension.Length > 1 ? F("{0}-Datei", "{0} file", extension[1..].ToUpper(CultureInfo.CurrentCulture)) : T("Datei", "File");
@@ -231,7 +231,7 @@ public sealed class AttachmentPanel : UserControl
         }
     }
 
-    private async Task RemoveAsync(TaskAttachment attachment)
+    private async Task RemoveAsync(AttachedFile attachment)
     {
         if (await ConfirmDialog.AskAsync(Ui.WindowOf(this), F("„{0}“ entfernen?", "Remove “{0}”?", attachment.Name),
                 T("Der Anhang kommt in den Papierkorb der Liste.", "The attachment goes to the list’s trash."), T("Entfernen", "Remove"), isDestructive: true)

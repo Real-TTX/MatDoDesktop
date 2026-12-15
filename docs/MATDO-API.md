@@ -33,7 +33,7 @@ object **400** `invalid_body`. Ids may be sent as strings or numbers; field name
 
 | Call | Answer |
 |---|---|
-| `GET me` | `{ "id", "name", "email", "timeZone", "language", "today": "2026-12-09", "keywords": { … as Settings }, "features": ["quick", "parse", "teams", "comments", "events"] }` |
+| `GET me` | `{ "id", "name", "email", "timeZone", "language", "today": "2026-12-09", "keywords": { … as Settings }, "features": ["quick", "parse", "teams", "comments", "events", "attachments"], "limits": { "attachmentBytes", "attachmentsPerTask", "attachmentBytesPerPerson" } }` (a MatDo without `attachments` takes none: the tab says so) |
 | `GET changes?since=<cursor>` | the changes after the cursor – see below |
 | `GET tasks/completed?before=<moment>&limit=100` | completed tasks older than what `changes` carries, newest first |
 | `POST projects` `{ Project }` · `PATCH projects/{id}` · `DELETE projects/{id}` | a project (201 when made; `sections` in the body of `POST` are made with it, as names or `{ name, sortOrder }`; `teamId` is read only; `view` – `list`, `board`, `calendar` – may be changed by everyone who sees the project, a `PATCH` with only `view` is never 403); `DELETE` with its tasks (soft delete as in MatDo) → 204; the inbox cannot be renamed, moved, archived or deleted (`409 inbox`) |
@@ -47,6 +47,7 @@ object **400** `invalid_body`. Ids may be sent as strings or numbers; field name
 | `DELETE tasks/{id}` | with its sub-tasks → 204 |
 | `POST tasks/reorder` `{ "ids": [ … ] }` | the order within one list → 204 |
 | `POST tasks/{id}/comments` `{ "text" }` · `DELETE tasks/{id}/comments/{commentId}` | comments → the task |
+| `POST tasks/{id}/attachments?name=<file name>` (the bytes as the body, `application/octet-stream`) · `GET attachments/{id}` · `DELETE attachments/{id}` | attachments ([ATTACHMENTS.md](ATTACHMENTS.md)) → 201 the task with them · the bytes · the task. 413 `too_large`, 422 `name` (a program), `body` (empty), `attachments` (50 already), 507 `quota` (1 GB a person), 403 for another person's attachment. Never queued offline: an upload and a download need the connection. A download goes into the cache of the list on this computer (`attachments/<id>/<name>` beside `index.json`) and is opened from there |
 | `GET projects/{id}/members` | the members of a team project `[ { "id", "name" } ]` (for the assignee) |
 | `GET events` | Server-Sent Events: `event: changed` whenever a project or task the person sees changed elsewhere (MatDo's `LiveService`), a ping every 25 s |
 

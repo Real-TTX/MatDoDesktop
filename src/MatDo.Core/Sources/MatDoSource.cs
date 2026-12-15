@@ -40,7 +40,7 @@ internal sealed class MatDoSource : ITaskSource
     private static readonly HashSet<string> ServerOnlyFields = new(StringComparer.Ordinal)
     {
         "id", "revision", "updatedAt", "updatedBy", "createdAt", "comments", "completions", "isCompleted", "completedAt", "source", "teamId", "teamName", "assigneeName",
-        "formatVersion", "sections",
+        "formatVersion", "sections", "attachments",
     };
 
     private readonly string? _token;
@@ -48,6 +48,9 @@ internal sealed class MatDoSource : ITaskSource
     private readonly string _queueFile;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
+    private MatDoClient? _transfer;
+    private List<string>? _features;
+    private string? _userId;
     private string? _readOnlyReason;
     private bool _opened;
 
@@ -95,6 +98,8 @@ internal sealed class MatDoSource : ITaskSource
         }
 
         index.SetState("matdo-account", me.Name);
+        _features = me.Features;
+        _userId = me.Id;
         if (FollowsEvents)
         {
             _ = Task.Run(FollowEventsAsync, CancellationToken.None);
@@ -379,22 +384,114 @@ internal sealed class MatDoSource : ITaskSource
         return await SendOrQueueAsync(index, new QueuedChange { Method = "DELETE", Path = $"tasks/{task.Id}/comments/{commentId}", Answer = "task" }, local, cancellationToken);
     }
 
-    // MatDo's app API has no attachments yet (docs/ATTACHMENTS.md › MatDo server): the page says so, nothing is sent
-    public string? AttachmentsUnavailableReason => NoAttachments;
+    // ---- Attachments (docs/ATTACHMENTS.md › MatDo server): the field attachments of a task, the bytes at attachments/{id} ----------------------------
 
-    private static string NoAttachments => T("MatDo speichert noch keine Anhänge – Dateien hängst du in einer Ordner- oder NAS-Liste an.",
-        "MatDo does not store attachments yet – attach files in a folder or NAS list.");
+    /// <summary>
+    /// A MatDo without the feature <c>attachments</c> (older than its app API with attachments) takes none. Attachments need the connection: an upload is not
+    /// queued (25 MB in queue.json would be no queue), the page says so.
+    /// </summary>
+    public string? AttachmentsUnavailableReason => _features is { } features && !features.Contains("attachments")
+        ? T("Dieser MatDo-Server kann noch keine Anhänge – aktualisiere MatDo.", "This MatDo server cannot take attachments yet – update MatDo.")
+        : null;
 
-    public Task<IReadOnlyList<TaskAttachment>> AttachmentsAsync(string taskId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<TaskAttachment>>([]);
+    public Task<IReadOnlyList<AttachedFile>> AttachmentsAsync(LibraryIndex index, string taskId, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<AttachedFile>>(index.Find<TaskItem>(taskId) is { } task ? FilesOf(task) : []);
 
-    public Task<TaskAttachment> AddAttachmentAsync(LibraryIndex index, TaskItem task, string name, Stream content, CancellationToken cancellationToken)
-        => throw new BusinessException(NoAttachments);
+    public async Task<AttachedFile> AddAttachmentAsync(LibraryIndex index, TaskItem task, string name, Stream content, CancellationToken cancellationToken)
+    {
+        EnsureWritable();
+        if (task.Id.StartsWith(LocalPrefix, StringComparison.Ordinal))
+        {
+            throw new BusinessException(T("Die Aufgabe ist noch nicht bei MatDo angekommen – Dateien hängst du an, sobald die Verbindung wieder da ist.",
+                "The task has not reached MatDo yet – attach files once the connection is back."));
+        }
 
-    public Task RemoveAttachmentAsync(LibraryIndex index, TaskAttachment attachment, CancellationToken cancellationToken)
-        => throw new BusinessException(NoAttachments);
+        var before = (task.Attachments ?? []).Select(attachment => attachment.Id).ToHashSet(StringComparer.Ordinal);
+        var saved = await TransferAsync(() => Transfer.UploadAttachmentAsync(task.Id, name, content, cancellationToken));
+        Put(index, saved);
+        index.Save();
+        return FilesOf(saved).LastOrDefault(file => !before.Contains(file.Id))
+            ?? throw new StorageException(StorageErrorKind.Unknown, T("MatDo hat den Anhang nicht zurückgemeldet.", "MatDo did not report the attachment back."));
+    }
 
-    public Task<string> LocalFileOfAsync(TaskAttachment attachment, CancellationToken cancellationToken)
-        => throw new BusinessException(NoAttachments);
+    public async Task RemoveAttachmentAsync(LibraryIndex index, AttachedFile attachment, CancellationToken cancellationToken)
+    {
+        EnsureWritable();
+        var answer = await TransferAsync(() => _client.SendForAnswerAsync(HttpMethod.Delete, $"attachments/{Uri.EscapeDataString(attachment.Id)}", null, cancellationToken));
+        if (answer is { ValueKind: JsonValueKind.Object } element && element.Deserialize<TaskItem>(LibraryFiles.Options) is { } saved)
+        {
+            Put(index, saved);
+            index.Save();
+        }
+
+        DropCached(attachment);
+    }
+
+    /// <summary>The file of an attachment on this computer: downloaded once into the cache of the list (<c>attachments/&lt;id&gt;/&lt;name&gt;</c>), then taken from there.</summary>
+    public async Task<string> LocalFileOfAsync(AttachedFile attachment, CancellationToken cancellationToken)
+    {
+        var file = CacheFileOf(attachment);
+        if (File.Exists(file) && new FileInfo(file).Length == attachment.Size)
+        {
+            return file;
+        }
+
+        await TransferAsync(async () =>
+        {
+            await Transfer.DownloadAttachmentAsync(attachment.Id, file, cancellationToken);
+            return true;
+        });
+        return file;
+    }
+
+    /// <summary>The attachments of a task of the feed; only one's own can be removed.</summary>
+    private List<AttachedFile> FilesOf(TaskItem task) =>
+    [
+        .. (task.Attachments ?? []).Select(attachment => new AttachedFile(task.Id, attachment.Id, attachment.Name, attachment.Size, attachment.CreatedAt,
+            attachment.CreatedBy, attachment.CreatedById is null || _userId is null || attachment.CreatedById == _userId)),
+    ];
+
+    /// <summary>The client of the transfers: the same server and token with a timeout for 25 MB on a slow line.</summary>
+    private MatDoClient Transfer => _transfer ??= MatDoClient.Create(Library.ServerUrl, _token, TimeSpan.FromMinutes(10));
+
+    /// <summary>A transfer needs the connection: an unreachable MatDo says so in a sentence (nothing is queued).</summary>
+    private async Task<TResult> TransferAsync<TResult>(Func<Task<TResult>> call)
+    {
+        try
+        {
+            return await CallAsync(call);
+        }
+        catch (MatDoNotFoundException)
+        {
+            throw new BusinessException(T("Das gibt es in MatDo nicht mehr.", "This no longer exists in MatDo."));
+        }
+        catch (StorageException ex) when (ex.Kind == StorageErrorKind.Unreachable)
+        {
+            throw new BusinessException(F("Anhänge brauchen die Verbindung zu MatDo – {0}", "Attachments need the connection to MatDo – {0}", ex.Message));
+        }
+    }
+
+    private string CacheFileOf(AttachedFile attachment)
+    {
+        var id = new string(attachment.Id.Where(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_').ToArray());
+        return Path.Combine(AppPaths.LibraryDirectory(Library.Id), "attachments", id.Length == 0 ? "x" : id, LibraryLayout.SafeFileName(attachment.Name));
+    }
+
+    private void DropCached(AttachedFile attachment)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(CacheFileOf(attachment))!;
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"Attachment cache of {Library.Id}: {ex.GetType().Name}");
+        }
+    }
 
     public Task<ListSettings> SaveSettingsAsync(LibraryIndex index, ListSettings settings, CancellationToken cancellationToken)
         => throw new BusinessException(T("Die Schlüsselwörter einer MatDo-Liste stellst du in MatDo ein (Einstellungen › Schlüsselwörter).", "You set the keywords of a MatDo list in MatDo (Settings › Keywords)."));
@@ -491,6 +588,7 @@ internal sealed class MatDoSource : ITaskSource
     {
         _stop.Cancel();
         _client.Dispose();
+        _transfer?.Dispose();
         _gate.Dispose();
         _stop.Dispose();
     }

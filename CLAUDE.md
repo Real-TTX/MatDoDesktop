@@ -30,7 +30,7 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     (`MatDoTests`: sign-in in the browser, feed full/incremental/deleted/full again, members of a team project, PATCH with only the changed fields,
     server check-offs, server quick add and parse marks, offline queue with clientId and temp ids, 401 signs the list out), MatCloud against
     `FakeCloud` (`CloudSyncTests`: list definitions without secrets, the cloud list mirrored both ways, tombstones, a lost push merged per field and
-    pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, MatCloud and MatDo lists take none), setup/autostart/updates (`PlatformTests`).
+    pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, the MatCloud list takes none; `MatDoAttachmentTests` against `FakeMatDo`: up, cached download, only one's own removed, nothing queued offline, an older MatDo takes none), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
   - `tests/MatDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
     and checked off, sub-tasks fold, reorder, projects and labels made in their forms, filter and Erledigt, the quick add window, reminders, a
@@ -86,7 +86,7 @@ src/MatDo.Core       (no UI) models, business layer (static classes), list files
                       sign-in, EnsureCloudList, WebUrl/WebUrlOf), LibrarySession, CloudSyncService + CloudSyncItems (libraries) + CloudRecordMirror (the
                       records of the cloud list, mirror.json with the base of each record), HotkeyService, SampleLibrary, AccessPolicy, SettingsService,
                       UpdateService, AutostartService, InstallService, InstallerOptions, MacAppBundle, Database, Format,
-                      AttachmentService + AttachmentRules (25 MB, 50 per task, no programs)
+                      AttachmentService + AttachmentText (the limits: MatDo.Domain's AttachmentRules)
 src/MatDo            the app (Avalonia): App (start, single instance, setup, tray, reminders every 20 s, the global shortcut), MainWindow (title bar
                       with the list chooser, TaskSidebar, page host with history; keys Ctrl+1..5, Q / Ctrl+N quick add, Ctrl+, F5 Esc), Pages/
                       (TaskViewPage = Eingang/Heute/Demnächst/Projekt/Label with quick add and sections; a project in its view – list, TaskBoard or TaskCalendar, TaskForm (Aufgabe, Unteraufgaben, Kommentare,
@@ -158,5 +158,8 @@ docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, image
   of the task (no field in the record, so nothing to merge; a file put there by hand counts); written under `.tmp-…` and renamed, a journal line
   `Anhang hinzugefügt` / `Anhang entfernt` with the file's path and the task's id (another computer's poll sees it and the open page refreshes); removed
   and deleted with the task into the trash of the list. Limits in `AttachmentRules`: 25 MB per file, 50 per task, no programs or scripts (a program
-  put there by hand is listed, never opened). The MatCloud list and MatDo lists take none yet (`ITaskSource.AttachmentsUnavailableReason`): MatDo has
-  no attachments in its API, MatCloud's Drive is not open to `do`. Pasting uses Avalonia's clipboard (files, or a bitmap saved as PNG).
+  put there by hand is listed, never opened); the limits are MatDo.Domain's `AttachmentRules` (1.3.0), the sentences `AttachmentText`. **MatDo lists**: the field
+  `attachments` of a task (`AttachedFile` with `AddedBy`, `CanRemove` = one's own), upload `tasks/{id}/attachments?name=` and download `attachments/{id}` with
+  a client of a 10-minute timeout, the download cached in the list's folder of this computer (`attachments/<id>/<name>`), never queued offline; a MatDo
+  whose `me` lacks the feature takes none. The MatCloud list takes none yet (`ITaskSource.AttachmentsUnavailableReason`: MatCloud's Drive is not open to
+  `do`). Pasting uses Avalonia's clipboard (files, or a bitmap saved as PNG).

@@ -227,6 +227,42 @@ internal sealed class MatDoClient : IDisposable
         }
     }
 
+    /// <summary>Sends the bytes of a file as an attachment of a task (<c>POST tasks/{id}/attachments?name=</c>); MatDo answers the task with its attachments.</summary>
+    public async Task<TaskItem> UploadAttachmentAsync(string taskId, string name, Stream content, CancellationToken cancellationToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"tasks/{Uri.EscapeDataString(taskId)}/attachments?name={Uri.EscapeDataString(name)}")
+        {
+            Content = new StreamContent(content),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var response = await SendRawAsync(request, cancellationToken);
+        return await ReadAsync<TaskItem>(response, cancellationToken);
+    }
+
+    /// <summary>The bytes of an attachment (<c>GET attachments/{id}</c>) into <paramref name="target"/> (written under another name first, then renamed).</summary>
+    public async Task DownloadAttachmentAsync(string attachmentId, string target, CancellationToken cancellationToken)
+    {
+        using var response = await SendRawAsync(new HttpRequestMessage(HttpMethod.Get, $"attachments/{Uri.EscapeDataString(attachmentId)}"), cancellationToken);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temporary = target + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await response.Content.CopyToAsync(file, cancellationToken);
+            }
+
+            File.Move(temporary, target, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
     /// <summary>A call whose answer is not needed (204, or a record that the next change feed brings).</summary>
     public async Task SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken cancellationToken)
     {
@@ -348,6 +384,7 @@ internal sealed class MatDoClient : IDisposable
                 HttpStatusCode.Unauthorized => new StorageException(StorageErrorKind.Authentication, SignedOutMessage),
                 HttpStatusCode.Forbidden => new BusinessException(error?.Error == "forbidden" || string.IsNullOrWhiteSpace(error?.Message) ? T("Das darf in MatDo nur, wer das Team-Projekt verwaltet.", "In MatDo, only those who manage the team project may do this.") : error!.Message!),
                 HttpStatusCode.TooManyRequests => new StorageException(StorageErrorKind.Unreachable, T("MatDo bremst: zu viele Anfragen. Gleich noch einmal.", "MatDo is slowing down: too many requests. Try again shortly.")),
+                HttpStatusCode.InsufficientStorage => new BusinessException(German(error)),
                 >= HttpStatusCode.InternalServerError => new StorageException(StorageErrorKind.Unreachable, F("MatDo hat einen Fehler ({0}).", "MatDo has an error ({0}).", (int)response.StatusCode)),
                 _ => new BusinessException(German(error), FieldOf(error?.Field)),
             };

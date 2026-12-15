@@ -69,6 +69,7 @@ shows the list for it. Whether the calendar shows a month or a week is a choice 
 - Checking off, deleting and moving a task take its sub-tasks along (any depth).
 - `source`: `App`, `Webhook`, `Offline`, `Mobile`.
 - `assigneeId`/`assigneeName` and `rotation` only in team projects of MatDo: `rotation` lists the user ids of team members in order – a repeating task hands over to the next of them at each check-off (MatDo's "Putzplan"; `[]` = none). A comment's `authorId` is the MatDo user who wrote it (only one's own can be deleted); folder and cloud lists leave both out.
+- `attachments` (MatDo.Domain 1.3.0) only in MatDo lists: `[ { "id", "name", "size", "contentType", "createdAt", "createdBy", "createdById" } ]`, oldest first, the bytes at MatDo's `attachments/{id}`; left out when there are none – a folder list keeps its files in `Anhänge/<task id>/` and never writes the field ([ATTACHMENTS.md](ATTACHMENTS.md)).
 
 ### Settings
 

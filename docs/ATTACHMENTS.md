@@ -1,16 +1,16 @@
 # Attachments
 
 Files hung on a task: a PDF of a quote, a photo of the broken tap, a screenshot. This note says what MatDo keeps, where, and what each kind of list can
-do today (15.12.2026).
+do (15.12.2026).
 
-## What there is today
+## Where they are
 
 | Where | Attachments |
 |---|---|
-| **MatDo server** (`../MatDo`, `MatDo.Domain`, `/api/apps/v1`) | **None.** No table, no field in the task record, no call in the app API, no storage. Its pages have no attachments either. |
-| **MatDo.Domain** (`TaskItem`) | No field. Unknown fields are kept (`FORMAT.md`), so a later `attachments` of the server survives this client. |
-| **MatCloud** (`do`, contract 1.32.0) | The general sync carries JSON items only. The Drive (`DriveContract`) takes files, but only for MatDrive and its guests, the office apps, MatSync and MatPdf (`DriveContract.GuestApps`), not for `do`. |
-| **Folder / NAS list** | This note: built here. |
+| **Folder / NAS list** | The files of `Anhänge/<task id>/` (below). |
+| **MatDo server** (`../MatDo`, `/api/apps/v1`) | Since MatDo.Domain 1.3.0 / module 1.2.0: a table, the bytes in its database, the field `attachments` of a task, its calls (below). |
+| **MatDo.Domain** (`TaskItem`) | 1.3.0: `TaskAttachment` (`id, name, size, contentType, createdAt, createdBy, createdById`) and `TaskItem.Attachments` – null and not written when there are none, so a folder list's files keep their JSON; merged by id like comments. `AttachmentRules` holds the limits for every list. |
+| **MatCloud** (`do`, contract 1.32.0) | Not yet. The general sync carries JSON items only. The Drive (`DriveContract`) takes files, but only for MatDrive and its guests, the office apps, MatSync and MatPdf (`DriveContract.GuestApps`), not for `do`. |
 
 ## Folder and NAS lists
 
@@ -36,9 +36,10 @@ Anhänge/7c0a1b2c-…/Foto (2).jpg              a second "Foto.jpg" of the same 
 
 ### Limits
 
-Checked in the business layer (`AttachmentRules`), the UI only shows the message:
+The same for every list – `AttachmentRules` of MatDo.Domain, checked in the business layer (`AttachmentService`, sentences `AttachmentText`) and again by MatDo; the UI only shows the message:
 
-- **At most 25 MB per file** (a NAS share is not a file server for videos; a mail takes about as much), at most **50 attachments per task**.
+- **At most 25 MB per file** (a NAS share is not a file server for videos; a mail takes about as much), at most **50 attachments per task**; on a
+  MatDo server at most **1 GB per person** (507 `quota`).
 - **No programs or scripts** (`.exe .msi .msix .appx .bat .cmd .com .scr .pif .ps1 .psm1 .vbs .vbe .js .jse .wsf .wsh .hta .cpl .msc .lnk .url .reg .dll .sys .jar
   .app .pkg .dmg .command .sh .appimage .apk`): a task list shared on a NAS should not hand programs from one computer to the next.
   A file of that kind put into the folder by hand is listed, but MatDo does not open it – it can only be saved somewhere else.
@@ -64,21 +65,27 @@ cloud carries them, **the MatCloud list takes no attachments** (the tab says why
 
 ## MatDo server
 
-The server has no attachments, so **a MatDo list takes none** (the tab says so). What the server would need (MatDo `docs/APP-API.md`, then raised here):
+Built 15.12.2026 (MatDo `docs/APP-API.md`, `CLAUDE.md` › Attachments):
 
-- A table `TaskAttachment` (task, name, size, content type, stored key, created by/at, soft delete), the bytes in a volume of the stack
-  (`/data/attachments/<user>/<id>`), counted per person; the same limits as above, checked by the server.
-- In the feed a field of the task: `attachments: [ { id, name, size, contentType, createdAt, createdBy } ]` (raising the task's `UpdateDate`, so other
-  devices see it). `MatDo.Domain` gets the record `TaskAttachment` and the field (merge by id, like comments).
-- `POST tasks/{id}/attachments` (multipart, `clientId` for the offline queue) → the task; `GET attachments/{id}` (the bytes, ranges); `DELETE
-  attachments/{id}` → the task; `GET me` names the feature `attachments` and the limits. The pages of MatDo show and take them too.
-- This client: `MatDoSource` lists the field, opens an attachment by downloading it into the cache of the list, and offers the tab when `me` names the
-  feature. Offline: an upload waits in the queue like a comment.
+- **Data:** `matdo."TaskAttachment"` (task, author, name, type by its extension, size, soft delete) and `"TaskAttachmentContent"` (the bytes, apart so a list
+  never loads them). The bytes are in the **database**: the standalone MatDo and MatCloud's module keep them without a volume of their own, and a backup
+  of the database has them. A removed attachment loses its bytes at once, the row goes with the housekeeping after 30 days.
+- **Rules:** the limits above, checked by the server (`AttachmentService`); a name is made safe; every person who sees the task sees and downloads its
+  attachments, **only the person who added one removes it** (as comments; 403). The GDPR export names the files, the erasure goes by the cascade of the person.
+- **API for apps:** `POST tasks/{id}/attachments?name=` with the bytes as the body (as MatCloud's Drive takes a file) → 201 the task; `GET attachments/{id}`
+  the bytes, always as a download (`attachment`, `nosniff`, a sandbox CSP; a page, SVG or script as `application/octet-stream`); `DELETE attachments/{id}`
+  → the task. The field `attachments` of a task in the feed (a change raises the task), `me.features` names `attachments`, `me.limits` the sizes.
+  Errors: 413 `too_large`, 422 `name` / `body` / `attachments`, 507 `quota`, 403 `forbidden`, 404.
+- **MatDo's pages:** the task page has a section **Anhänge** (download, remove after the question; *Datei anhängen*, files dropped on the page or pasted
+  – `js/attachments.js` sends them one by one; without the script the form posts them).
+- **This app:** `MatDoSource` lists the field of the task; Öffnen downloads an attachment once into the cache of the list on this computer
+  (`attachments/<id>/<name>` beside its `index.json`) and opens it from there; Entfernen is offered only for one's own. **An upload and a download need
+  the connection** (not queued: 25 MB do not belong into `queue.json`), a task made offline (`local-…`) takes files once it reached MatDo. A MatDo whose
+  `me` does not name `attachments` (older) takes none – the tab says so.
 
-## Questions for the owner
+## Open
 
-- The folder by **id** (stable, but not readable in Explorer) – or a readable folder beside the task (`Aufgaben/Haus/Rasen mähen/`), which has to move
-  with every rename, move and check-off?
-- 25 MB per file and 50 per task – right?
-- MatCloud: `do` into the Drive, or an own file area of the app?
-- The server part (table, API, pages, iPhone app): build it now?
+- MatDo for iPhone (`MatDoMobile`) does not show or take attachments yet: the API is there.
+- MatCloud: the module 1.2.0 carries the pages and the API under `/Do` and `/api/v1/do`, but its bytes are in MatDo's schema and do not count against
+  the account's storage (`MatCloud-Tarife`) – MatCloud has to take module 1.2.0 and decide that.
+- The MatCloud **list** of this app (the general sync): see above.
