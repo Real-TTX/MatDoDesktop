@@ -152,6 +152,7 @@ public partial class SettingsPage : UserControl
             LastCheckText.Text = UpdateService.LastCheck is { } last ? Formats.When(last) : "–";
             CheckUpdateButton.IsEnabled = UpdateService.CanUpdate;
             CheckUpdatesSwitch.IsEnabled = AutoInstallSwitch.IsEnabled = UpdateService.CanUpdate && !locked;
+            LauncherManagedCard.IsVisible = LauncherLink.IsManaged;
 
             DataFolderRow.Description = AppPaths.DataDirectory;
             LoadCloud();
@@ -499,6 +500,9 @@ public partial class SettingsPage : UserControl
             UpdateProgress.IsVisible = false;
         }
     }
+
+    /// <summary>An app MatLauncher keeps up to date: its page in the launcher (MatLauncher docs/MANAGED-APPS.md).</summary>
+    private void OnShowInLauncherClick(object? sender, RoutedEventArgs e) => LauncherLink.ShowInLauncher();
 
     private void OnReleasePageClick(object? sender, RoutedEventArgs e) => Ui.OpenExternal(UpdateService.ReleasePageUrl(AppInfo.IsLocalBuild ? "release" : AppInfo.Channel));
 }
