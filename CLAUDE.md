@@ -12,6 +12,7 @@ computer keeps an index (`index.json`) as a cache. A list lives in a **folder** 
 **MatCloud** (the account's one cloud list: a local folder in the format mirrored record by record) or on a **MatDo** server (its app API
 `/api/apps/v1`: [docs/MATDO-API.md](docs/MATDO-API.md), MatDo `docs/APP-API.md`). The concept: [docs/CONCEPT.md](docs/CONCEPT.md).
 **MatCloud** (sibling repository `../MatCloud`, app id `do`, contract 1.26.0). UI in **German and English** (MatDesign docs/LANGUAGES.md, MatDo is its pilot): the system decides, the setting Sprache/Language (Allgemein) overrides it at the next start; code, comments and identifiers English.
+The sign-in at MatCloud starts with `https://matcloud.info` (`CloudSyncService.DefaultServerUrl`) while no cloud was used yet; the address used before stays, also after signing out.
 
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign), SQLite (Microsoft.Data.Sqlite, only the
 list of lists). Scaffolded from **MatBill** (itself from MatPhoto): setup, updates, autostart, tray, single instance, self test, snapshots, CI are
