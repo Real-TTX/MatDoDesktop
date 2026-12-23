@@ -32,8 +32,8 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     server check-offs, server quick add and parse marks, offline queue with clientId and temp ids, 401 signs the list out), MatCloud against
     `FakeCloud` (`CloudSyncTests`: list definitions without secrets, the cloud list mirrored both ways, tombstones, a lost push merged per field and
     pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths; an old state of this computer never goes over a
-    newer one: offline, signed out and in again, without a base, a deletion against a change, a save right after the file moved, a file in use, a folder emptied or
-    away, a MatCloud whose data was deleted or that got an older backup back – `FakeCloud.ChangeElsewhere`, `DeleteElsewhere`, `DeleteData`, `Backup`/`Restore`), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, the MatCloud list takes none; `MatDoAttachmentTests` against `FakeMatDo`: up, cached download, only one's own removed, nothing queued offline, an older MatDo takes none), setup/autostart/updates (`PlatformTests`).
+    newer one: offline, signed out and in again, without a base, a deletion against a change, a save right after the file moved, a file in use, a folder emptied,
+    away or an older copy of itself, a MatCloud whose data was deleted or that got an older backup back – `FakeCloud.ChangeElsewhere`, `DeleteElsewhere`, `DeleteData`, `Backup`/`Restore`), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, the MatCloud list takes none; `MatDoAttachmentTests` against `FakeMatDo`: up, cached download, only one's own removed, nothing queued offline, an older MatDo takes none), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
   - `tests/MatDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
     and checked off, sub-tasks fold, reorder, projects and labels made in their forms, filter and Erledigt, the quick add window, reminders, a
@@ -146,9 +146,12 @@ docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, image
   - `LastRevision` 0 = everything is read again: after a sign-in, when the cloud's highest revision is below the one read, when `mirror.json` is missing or
     of an older MatDo, and when the folder was made anew (`MirrorState.Folder` = `created` of its `library.json`: what is missing in it was not deleted).
     What the cloud does not know any more goes up again.
-  - What cannot be taken over right now (a file in use, the drive away, a record this MatDo cannot read) waits in `mirror.json`; that record is not sent
-    before.
-  - A deletion counts from its time in the journal; a file removed by hand deletes only what nobody changed since.
+  - An older copy of the folder (a backup is back) does not have the mark of the last `Save` (`.thixdo/mirror/<device>.json` = `MirrorState.Mark`): everything
+    is read again, too, the bases stay. A single older file (`IsOlder`: its time before the base's, its revision not above – a save raises the revision
+    whatever the clock says) is never sent, the base takes its place (`PutBack`).
+  - What cannot be taken over right now (a file in use, the drive away, a record this MatDo cannot read or merge) waits in `mirror.json`; that record is not
+    sent before. One record never stops the others (`TakeOrWait`).
+  - A deletion counts from its time in the journal; a file removed by hand deletes only what nobody changed since, and never the inbox.
 - MatDo lists: tasks (create, change, check off, reopen, delete, reorder, comments, quick add) are queued offline; **projects, labels and sections need the
   connection** (refused with a sentence offline). The keywords of a MatDo list are MatDo's (read only here). The quick add of a MatDo list made offline
   keeps the raw text and lets MatDo parse it when it is sent (`tasks/quick` with its clientId).

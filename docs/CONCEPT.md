@@ -57,8 +57,10 @@ the device was offline or signed out.
 - **Signed in again** with the same account, the bases are still known: what changed on both sides is merged per field.
 - **Without a base** (another account, the list added again, `mirror.json` lost) nobody knows who changed what. The later version of a record counts as a
   whole; only comments, check-offs and sections of both sides are kept.
-- **A deletion meets a change**: the later one wins. A file removed by hand says no time: it deletes the record only when nobody changed it since.
+- **A deletion meets a change**: the later one wins. A file removed by hand says no time: it deletes the record only when nobody changed it since, and never
+  the inbox.
 - **MatCloud knows less than the device** (its data was deleted there, an older backup is back): what is here stays and goes up again.
+- **An older copy of the folder is back** (a backup, a sync program): nothing in it counts as a change or a deletion, the later versions take its place.
 - **What is left**, because MatCloud compares nothing but the time: a change that reaches it just between the reading and the sending of another device is
   only safe when it is the later one. And that MatCloud was set back shows only while its highest revision is below the one the device has read: when others
   sent enough before the device is back, it notices with its next sign-in.

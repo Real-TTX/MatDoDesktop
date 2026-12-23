@@ -89,6 +89,7 @@ Einstellungen.json                                 the settings (keywords)
 Anhänge/7c0a…/Angebot Becker.pdf                   an attachment of the task 7c0a… (any file, ATTACHMENTS.md)
 .thixdo/library.json                               the list: id, name, created, formatVersion 1
 .thixdo/journal/<device>.jsonl                     what each computer did (own file per computer, one line per change)
+.thixdo/mirror/<device>.json                       the MatCloud list only: the mark a computer left with its last sync (below)
 .thixdo/trash/<yyyy-MM-dd HHmmss>/…                what was deleted, in its old place
 ```
 
@@ -128,6 +129,9 @@ client takes care of it:
 - **Everything is read again** (from revision 0) after a sign-in, and when the cloud's highest revision is below the one read: its data was deleted, or an
   older backup is back. In the same account the bases stay. What the cloud does not know any more goes up again, and so does a record it has in an older
   version than the base. A deletion is not repeated: a record the backup brought back is back on the devices, too.
+- **An older file is no change.** A file whose `updatedAt` is before the base's and whose `revision` is not above it came back from a backup or with a sync
+  program: the base takes its place (a record deleted since then goes into the trash again), nothing goes up. A file changed by hand keeps both, or has no
+  `updatedAt` at all: that is a change.
 
 The desktop keeps the cloud list as a **local folder in the format above** and mirrors it record by record. Its `mirror.json` lies beside the index, never
 in the list:
@@ -137,10 +141,12 @@ in the list:
   round, and until then this computer does not send its own version of them.
 - `folder`: the `created` of the `library.json` all this belongs to. A folder that was deleted and made anew has another one: what is missing in it was not
   deleted, everything is read again. A folder without `.thixdo/library.json` sends nothing (above all no deletions).
+- `mark`: what this computer left in `.thixdo/mirror/<device>.json` of the folder when it last wrote `mirror.json`. Where another one is, an older copy of
+  the folder came back: everything is read again, and what is missing in it was not deleted.
 
 iOS keeps the items in its own store.
 
 ## Versions
 
 `.thixdo/library.json` has `formatVersion` (1); a MatDo that finds a higher one opens the list read only. A cloud item or API record with a
-`formatVersion` above the client's is shown but not written.
+`formatVersion` above the client's is shown but not written: it is not merged with a change of this client either, that waits for the update.

@@ -16,6 +16,7 @@ namespace MatDo.Core.Files;
 /// Einstellungen.json                                 the settings (keywords)
 /// .thixdo/library.json                               the list: id, name, created, formatVersion
 /// .thixdo/journal/&lt;device&gt;.jsonl                  what each computer did (each computer writes only its own file)
+/// .thixdo/mirror/&lt;device&gt;.json                    the MatCloud list only: the mark a computer left with its last sync
 /// .thixdo/trash/&lt;yyyy-MM-dd HHmmss&gt;/…             what was deleted, in its old place
 /// </code>
 /// The identity of a record is the id inside the file, never its name or folder.
@@ -54,6 +55,9 @@ public static class LibraryLayout
     public static string ManifestFile(string root) => Path.Combine(root, DataFolder, "library.json");
 
     public static string JournalDirectory(string root) => Path.Combine(root, DataFolder, "journal");
+
+    /// <summary>The mark a computer leaves in the folder of the MatCloud list with every sync: an older copy of the folder does not have the last one.</summary>
+    public static string MirrorMarkFile(string root, Guid deviceId) => Path.Combine(root, DataFolder, "mirror", deviceId.ToString("N") + ".json");
 
     public static string TrashDirectory(string root) => Path.Combine(root, DataFolder, "trash");
 

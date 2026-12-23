@@ -555,6 +555,34 @@ public sealed class CloudSyncTests : IDisposable
         });
     }
 
+    /// <summary>What a newer MatDo wrote in a format of its own is not mixed with a change of this one (docs/FORMAT.md › Versions): it waits for the update of MatDo.</summary>
+    [Fact]
+    public async Task A_record_of_a_newer_format_is_not_merged()
+    {
+        var task = (await SyncedAsync("Angebot"))[0];
+        ChangeElsewhere(task, 5, "formatVersion", 2);
+        await ChangeAsync(task, 10, current => current with { Description = "für Becker" });
+        await SyncAsync();
+        Assert.Empty(_cloud.Pushed);
+        Assert.Equal(2, InCloud(task).FormatVersion);
+        Assert.Equal("für Becker", TaskService.Find(task.Id)!.Description);
+    }
+
+    /// <summary>One record another program filled with nonsense waits; everything else goes on.</summary>
+    [Fact]
+    public async Task A_record_that_makes_no_sense_does_not_stop_the_others()
+    {
+        var task = (await SyncedAsync("Angebot"))[0];
+        await ProjectService.AddSectionAsync(ProjectService.Inbox()!, "Heute noch");
+        _cloud.ChangeElsewhere("projects", "inbox", Start.AddMinutes(5), record => record["sections"] = System.Text.Json.Nodes.JsonNode.Parse("[null]"));
+        ChangeElsewhere(task, 6, "description", "für Becker");
+        File.Delete(MirrorFile());
+        await SyncAsync();
+        AssertBoth(task, both => Assert.Equal("für Becker", both.Description));
+        Assert.Empty(_cloud.Pushed);
+        Assert.Equal("Heute noch", ProjectService.Inbox()!.Sections.Single().Name);
+    }
+
     /// <summary>The loop as the app runs it: the long poll ends when another device changed something, and a change of the lists here wakes it.</summary>
     [Fact]
     public async Task The_running_sync_takes_over_and_sends_on_its_own()
@@ -587,6 +615,8 @@ public sealed class CloudSyncTests : IDisposable
     public async Task The_open_list_hears_when_something_came_and_only_then()
     {
         var task = (await SyncedAsync("Angebot"))[0];
+        var file = TestData.FileOf(task.Id);
+        var old = File.ReadAllBytes(file);
         var times = 0;
         EventHandler count = (_, _) => times++;
         CloudRecordMirror.RecordsArrived += count;
@@ -598,6 +628,11 @@ public sealed class CloudSyncTests : IDisposable
             ChangeElsewhere(task, 10, "description", "für Becker");
             await CloudSyncService.SyncOnceAsync();
             Assert.Equal(1, times);
+
+            // an older file is back: the later version takes its place
+            File.WriteAllBytes(file, old);
+            await CloudSyncService.SyncOnceAsync();
+            Assert.Equal(2, times);
         }
         finally
         {
@@ -1251,14 +1286,18 @@ public sealed class CloudSyncTests : IDisposable
         Assert.Null(TaskService.Find(tasks[1].Id));
     }
 
-    /// <summary>The list file is held for a moment (a backup, a virus scanner): nothing is sent or written then, and what both sides had is not forgotten.</summary>
-    [Fact]
-    public async Task A_list_file_that_cannot_be_read_right_now_changes_nothing()
+    /// <summary>The list file (or the mark of this computer) is held for a moment (a backup, a virus scanner): nothing is sent or written then, and what both
+    /// sides had is not forgotten.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_list_file_that_cannot_be_read_right_now_changes_nothing(bool isMark)
     {
         var task = (await SyncedAsync("Angebot"))[0];
         ChangeElsewhere(task, 5, "description", "für Becker");
         await ChangeAsync(task, 10, current => current with { Priority = 1 });
-        using (new FileStream(LibraryLayout.ManifestFile(LibraryService.CurrentRoot!), FileMode.Open, FileAccess.Read, FileShare.None))
+        var root = LibraryService.CurrentRoot!;
+        using (new FileStream(isMark ? LibraryLayout.MirrorMarkFile(root, SettingsService.DeviceId()) : LibraryLayout.ManifestFile(root), FileMode.Open, FileAccess.Read, FileShare.None))
         {
             await CloudSyncService.SyncOnceAsync();
         }
@@ -1285,6 +1324,237 @@ public sealed class CloudSyncTests : IDisposable
         await OpenCloudListAsync();
         AssertBoth(task, both => Assert.Equal("Angebot", both.Content));
         Assert.Empty(_cloud.Pushed);
+    }
+
+    /// <summary>
+    /// The folder is an older copy of itself (a backup, a sync program brought it back), MatDo's own data is not: what is older in it was not changed here, and
+    /// what is missing in it was not deleted here.
+    /// </summary>
+    [Theory]
+    [InlineData("changed elsewhere")]
+    [InlineData("comment deleted elsewhere")]
+    [InlineData("deleted elsewhere")]
+    [InlineData("added here")]
+    public async Task An_older_copy_of_the_folder_changes_and_deletes_nothing(string since)
+    {
+        var tasks = await SyncedAsync("Angebot", "Hecke schneiden");
+        var (offer, hedge) = (tasks[0], tasks[1]);
+        await TaskService.AddCommentAsync(TaskService.Find(offer.Id)!, "ruft zurück");
+        await SyncAsync();
+        var folder = LibraryService.Current!.FolderPath;
+        var backup = _data.Path_("Sicherung");
+        CopyFolder(folder, backup);
+
+        // since the backup: something of an older task (or only on this computer), and a new one
+        var milk = "neu-1";
+        if (since == "added here")
+        {
+            AppClock.Pin(Start.AddMinutes(6));
+            milk = (await TestData.TaskAsync("Milch")).Id;
+        }
+        else
+        {
+            _cloud.ChangeElsewhere("tasks", milk, Start.AddMinutes(6), record =>
+            {
+                record["content"] = "Milch";
+                record["projectId"] = "inbox";
+            });
+            switch (since)
+            {
+                case "changed elsewhere":
+                    ChangeElsewhere(offer, 5, "description", "für Becker");
+                    break;
+                case "comment deleted elsewhere":
+                    ChangeElsewhere(offer, 5, "comments", new System.Text.Json.Nodes.JsonArray());
+                    break;
+                default:
+                    _cloud.DeleteElsewhere("tasks", offer.Id, Start.AddMinutes(5));
+                    break;
+            }
+        }
+
+        await SyncAsync();
+        LibraryService.Close();
+        Directory.Delete(folder, recursive: true);
+        Directory.Move(backup, folder);
+        _cloud.Pushed.Clear();
+        AppClock.Pin(Start.AddMinutes(20));
+        ChangeElsewhere(hedge, 15, "priority", 1);
+        await OpenCloudListAsync();
+        await SyncAsync();
+
+        Assert.Empty(_cloud.Pushed);
+        Assert.Equal("Milch", TaskService.Find(milk)!.Content);
+        Assert.Equal(1, TaskService.Find(hedge.Id)!.Priority);
+        Assert.Equal(since == "changed elsewhere" ? "für Becker" : null, TaskService.Find(offer.Id)?.Description);
+        Assert.Equal(since is "changed elsewhere" or "added here" ? 1 : 0, TaskService.Find(offer.Id)?.Comments.Count ?? 0);
+        Assert.Equal(since == "deleted elsewhere", TaskService.Find(offer.Id) is null);
+        Assert.Empty(CloudRecordMirror.PendingItems(10));
+
+        static void CopyFolder(string from, string to)
+        {
+            foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(to, Path.GetRelativePath(from, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
+        }
+    }
+
+    /// <summary>
+    /// An older copy of a task was changed here before the sync saw it: nobody can tell that change from what is old. The later version counts as a whole, but
+    /// a comment another device wrote since is not deleted by it.
+    /// </summary>
+    [Fact]
+    public async Task An_older_copy_that_was_changed_keeps_the_comments_of_others()
+    {
+        var task = (await SyncedAsync("Angebot"))[0];
+        var file = TestData.FileOf(task.Id);
+        var old = File.ReadAllBytes(file);
+        ChangeElsewhere(task, 5, "description", "für Becker");
+        ChangeElsewhere(task, 6, "comments", System.Text.Json.Nodes.JsonNode.Parse("""[{ "id": "c1", "author": "Ben", "text": "vom iPhone", "createdAt": "2026-12-09T10:06:00+01:00" }]""")!);
+        await SyncAsync();
+
+        File.WriteAllBytes(file, old);
+        await LibraryService.ScanAsync();
+        await ChangeAsync(task, 10, current => current with { Priority = 1 });
+        ChangeElsewhere(task, 8, "content", "Angebot Becker");
+        await SyncAsync();
+        AssertBoth(task, both =>
+        {
+            Assert.Equal(1, both.Priority);
+            Assert.Equal("Angebot", both.Content);
+            Assert.Equal("vom iPhone", both.Comments.Single().Text);
+        });
+    }
+
+    /// <summary>An older file that cannot be replaced right now (a virus scanner reads it) is not sent; the later version takes its place as soon as it can.</summary>
+    [Fact]
+    public async Task An_older_file_in_use_is_not_sent()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // (elsewhere a file somebody reads can be replaced)
+        }
+
+        var task = (await SyncedAsync("Angebot"))[0];
+        var file = TestData.FileOf(task.Id);
+        var old = File.ReadAllBytes(file);
+        await ChangeAsync(task, 5, current => current with { Description = "für Becker" });
+        await SyncAsync();
+        _cloud.Pushed.Clear();
+        File.WriteAllBytes(file, old);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            await SyncAsync();
+            Assert.Empty(_cloud.Pushed);
+        }
+
+        await SyncAsync();
+        Assert.Empty(_cloud.Pushed);
+        AssertBoth(task, both => Assert.Equal("für Becker", both.Description));
+    }
+
+    /// <summary>The file of a deleted task is back (another program put it there): the deletion was later, so it goes into the trash again.</summary>
+    [Fact]
+    public async Task The_file_of_a_deleted_task_does_not_bring_it_back()
+    {
+        var task = (await SyncedAsync("Angebot"))[0];
+        var file = TestData.FileOf(task.Id);
+        var old = File.ReadAllBytes(file);
+        AppClock.Pin(Start.AddMinutes(5));
+        await TaskService.DeleteAsync(TaskService.Find(task.Id)!);
+        await SyncAsync();
+        _cloud.Pushed.Clear();
+
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, old);
+        await LibraryService.ScanAsync();
+        await SyncAsync();
+        Assert.Null(TaskService.Find(task.Id));
+        Assert.False(File.Exists(file));
+        Assert.Empty(_cloud.Pushed);
+        Assert.True(_cloud.Items[("tasks", task.Id)].IsDeleted);
+    }
+
+    /// <summary>The open list makes its inbox anew when the file is gone: an empty one, stamped as old as can be. The sections of the real one stay.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_inbox_keeps_its_sections_when_its_file_is_gone(bool isOpen)
+    {
+        await SyncedAsync("Angebot");
+        AppClock.Pin(Start.AddMinutes(5));
+        await ProjectService.AddSectionAsync(ProjectService.Inbox()!, "Heute noch");
+        await SyncAsync();
+        var root = LibraryService.CurrentRoot!;
+        if (!isOpen)
+        {
+            LibraryService.Close();
+        }
+
+        AppClock.Pin(Start.AddMinutes(10));
+        File.Delete(LibraryLayout.ToLocal(root, "Projekte/Eingang.json"));
+        if (isOpen)
+        {
+            await LibraryService.ScanAsync();
+        }
+
+        await CloudSyncService.SyncOnceAsync();
+        await OpenCloudListAsync();
+        await SyncAsync();
+        await SyncAsync();
+        Assert.Equal("Heute noch", ProjectService.Inbox()!.Sections.Single().Name);
+        Assert.Contains("Heute noch", _cloud.Items[("projects", "inbox")].Data!, StringComparison.Ordinal);
+        Assert.Empty(CloudRecordMirror.PendingItems(10));
+    }
+
+    /// <summary>One older file is brought back, just when another device changes the same task: the older one is no change of this computer.</summary>
+    [Fact]
+    public async Task An_older_file_brought_back_does_not_mix_with_a_new_change()
+    {
+        var task = (await SyncedAsync("Angebot"))[0];
+        var file = TestData.FileOf(task.Id);
+        var old = File.ReadAllBytes(file);
+        await ChangeAsync(task, 5, current => current with { Description = "für Becker" });
+        await SyncAsync();
+        File.WriteAllBytes(file, old);
+        ChangeElsewhere(task, 10, "priority", 1);
+        await SyncAsync();
+        AssertBoth(task, both =>
+        {
+            Assert.Equal("für Becker", both.Description);
+            Assert.Equal(1, both.Priority);
+        });
+    }
+
+    /// <summary>
+    /// A file changed in a text editor keeps the revision and the time it had, one a script wrote anew may have neither: that is a change of this computer, as in
+    /// every folder list.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_changed_by_hand_goes_up(bool isWrittenAnew)
+    {
+        var task = (await SyncedAsync("Angebot"))[0];
+        var file = TestData.FileOf(task.Id);
+        File.WriteAllText(file, isWrittenAnew
+            ? $$"""{ "id": "{{task.Id}}", "projectId": "inbox", "content": "Angebot Becker" }"""
+            : File.ReadAllText(file).Replace("\"Angebot\"", "\"Angebot Becker\"", StringComparison.Ordinal));
+        await SyncAsync();
+        AssertBoth(task, both => Assert.Equal("Angebot Becker", both.Content));
+    }
+
+    /// <summary>After a restart this computer still knows what it read and sent: only what is new is read then.</summary>
+    [Fact]
+    public async Task What_it_knows_of_the_cloud_is_on_the_disk()
+    {
+        await SyncedAsync("Angebot");
+        File.SetLastWriteTimeUtc(MirrorFile(), DateTime.UtcNow.AddMinutes(1)); // (another time than the one in memory: read again)
+        Assert.True(CloudRecordMirror.HasReadEverything());
+        Assert.Empty(CloudRecordMirror.PendingItems(10));
     }
 
     [Fact]

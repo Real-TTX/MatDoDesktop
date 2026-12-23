@@ -21,12 +21,14 @@ namespace MatDo.Core.Business;
 /// The version of a record the cloud had when this computer last sent or took it is its base. A record changed here and elsewhere is merged per field
 /// against the base; a field both changed is the later one's. Without a base (another account, the list added again) the later version counts as a whole,
 /// only what both sides collect (comments, check-offs, sections) is united. A version older than the base means that the cloud went back (an older backup):
-/// what is here stays and goes up again. A deletion counts from when it was made.
+/// what is here stays and goes up again. A file older than the base (a backup or a sync program brought it back) is no change of this computer: the base takes
+/// its place. A deletion counts from when it was made.
 /// </para>
 /// <para>
 /// The bases are kept in <c>mirror.json</c> beside the index, never in the list, and belong to one folder: the one whose <c>.thixdo/library.json</c> was made
 /// at <see cref="MirrorState.Folder"/>. A folder made anew (the old one was deleted) has another one: that everything is missing there is no deletion, all of
-/// it is read again. While the folder has no list file (its drive is away), nothing is sent – above all no deletions – and what comes waits.
+/// it is read again. So it is with an older copy of the folder, which does not have the mark this computer left there last (<see cref="MirrorState.Mark"/>).
+/// While the folder has no list file (its drive is away), nothing is sent – above all no deletions – and what comes waits.
 /// </para>
 /// </summary>
 public static class CloudRecordMirror
@@ -83,13 +85,13 @@ public static class CloudRecordMirror
 
     /// <summary>
     /// Everything the cloud has was read into the folder of the list once, so what is different or missing there was changed here. Not so on a new computer, when
-    /// the list was added again or its folder was made anew, or when an older MatDo wrote mirror.json (without the times of the versions).
+    /// the list was added again, when its folder was made anew or is an older copy, or when an older MatDo wrote mirror.json (without the times of the versions).
     /// </summary>
     internal static bool HasReadEverything()
     {
         lock (Gate)
         {
-            return CloudList() is not { } list || (Load(list) is { IsComplete: true } state && FolderOf(list, state) != ListFolder.Another);
+            return CloudList() is not { } list || (Load(list) is { IsComplete: true } state && FolderOf(list, state) is ListFolder.Own or ListFolder.Away);
         }
     }
 
@@ -103,16 +105,26 @@ public static class CloudRecordMirror
                 return;
             }
 
-            if (Load(list) is { IsComplete: true } before && FolderOf(list, before) == ListFolder.Another)
+            if (Load(list) is { IsComplete: true } before)
             {
-                Log.Info("Cloud list: its folder is a new one, everything comes from the cloud again");
-                Forget(list.Id);
+                switch (FolderOf(list, before))
+                {
+                    case ListFolder.Another:
+                        Log.Info("Cloud list: its folder is a new one, everything comes from the cloud again");
+                        Forget(list.Id);
+                        break;
+                    case ListFolder.Copy:
+                        Log.Info("Cloud list: its folder is an older copy, what is missing in it comes from the cloud again");
+                        before.IsComplete = false;
+                        break;
+                }
             }
 
             var state = Load(list);
             if (!state.IsComplete)
             {
                 state.Folder = LibraryFiles.ReadManifest(list.FolderPath)?.Created;
+                state.Mark = ReadMark(list.FolderPath) ?? "";
             }
 
             _seen = new HashSet<string>(StringComparer.Ordinal);
@@ -200,6 +212,11 @@ public static class CloudRecordMirror
             }
 
             var (files, isComplete) = Scan(list.FolderPath, state);
+            if (PutBackOlder(list, state, files))
+            {
+                (files, isComplete) = Scan(list.FolderPath, state);
+            }
+
             _paths = files.ToDictionary(file => file.Key, file => file.Path, StringComparer.Ordinal);
             foreach (var (key, path, stamp, changed, _) in files)
             {
@@ -208,11 +225,17 @@ public static class CloudRecordMirror
                     continue;
                 }
 
-                if (state.Records.GetValueOrDefault(key) is { IsDeleted: false } known && known.Hash == changed.Hash)
+                var last = state.Records.GetValueOrDefault(key);
+                if (last is { IsDeleted: false } && last.Hash == changed.Hash)
                 {
                     // only the file changed (moved, touched): nothing to send
-                    Remember(state, key, known with { Path = path, Stamp = stamp });
+                    Remember(state, key, last with { Path = path, Stamp = stamp });
                     continue;
+                }
+
+                if (IsOlder(last, changed))
+                {
+                    continue; // in use: the next round puts the later one back
                 }
 
                 Sent[key] = (path, stamp);
@@ -223,8 +246,11 @@ public static class CloudRecordMirror
                 }
             }
 
-            // gone from the folder: deleted here – unless the folder could not be read whole, or is not there any more
-            var gone = state.Records.Where(pair => !pair.Value.IsDeleted && !_paths.ContainsKey(pair.Key) && !state.Waiting.ContainsKey(pair.Key)).Take(limit - items.Count).ToList();
+            // gone from the folder: deleted here – unless the folder could not be read whole, or is not there any more. Never the inbox: no list is without it,
+            // the open list makes it anew (as old as can be, so the one the cloud has takes its place)
+            var inbox = KeyOf(Projects, FolderSource.InboxId);
+            var gone = state.Records.Where(pair => !pair.Value.IsDeleted && pair.Key != inbox && !_paths.ContainsKey(pair.Key) && !state.Waiting.ContainsKey(pair.Key))
+                .Take(limit - items.Count).ToList();
             if (gone.Count == 0 || !isComplete || FolderOf(list, state) != ListFolder.Own)
             {
                 return items;
@@ -287,6 +313,7 @@ public static class CloudRecordMirror
             var list = CloudList();
             if (_isChanged && _state is { IsComplete: true } state && list is not null && _stateFile == StateFile(list.Id))
             {
+                LeaveMark(list, state);
                 LibraryFiles.WriteJson(_stateFile, state);
                 _stateStamp = StampOf(_stateFile);
                 _isChanged = false;
@@ -337,11 +364,12 @@ public static class CloudRecordMirror
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException or NotSupportedException or InvalidOperationException or ArgumentException)
+        catch (Exception ex)
         {
+            // a file in use, a record of a newer MatDo, or one no MatDo would write: whatever is wrong with it, the others go on
             if (!state.Waiting.ContainsKey(key))
             {
-                Log.Warning($"Cloud list: {key} cannot be taken over yet ({ex.Message})");
+                Log.Warning($"Cloud list: {key} cannot be taken over yet ({ex.GetType().Name}: {ex.Message})");
             }
         }
 
@@ -380,6 +408,11 @@ public static class CloudRecordMirror
 
         var hasGoneBack = known is { IsDeleted: false } && IsLater(TimeOf(known), item.UpdatedAt);
         var local = FindLocal(root, state, item.Collection, item.Key, known?.Path);
+        if (known is not null && local is { Record: { } copy } && IsOlder(known, copy))
+        {
+            local = PutBack(list, state, key, known, local);
+        }
+
         if (theirs is null)
         {
             // deleted there – unless it was changed here after that: then it is a new one and goes up again
@@ -429,7 +462,7 @@ public static class CloudRecordMirror
 
             if (IsChangedHere(known, mine))
             {
-                merged = Merge(known is { IsDeleted: false } ? known.Data : null, mine, theirs, item.UpdatedAt);
+                merged = Merge(BaseOf(known, mine), mine, theirs, item.UpdatedAt);
             }
         }
 
@@ -441,6 +474,63 @@ public static class CloudRecordMirror
     /// <summary>The file has another content than the version the cloud had last – or nobody knows that version.</summary>
     private static bool IsChangedHere(MirrorRecord? known, RecordText mine) =>
         known is not { IsDeleted: false, Data: { } both } || (known.Hash != mine.Hash && !HasSameContent(mine.Collection, both, mine.Json));
+
+    /// <summary>
+    /// The version both sides had. A file with a lower revision was not made from it – an older copy came back, and somebody changed that –: nobody knows what
+    /// was changed. (A file without a time was written by hand, its revision says nothing.)
+    /// </summary>
+    private static string? BaseOf(MirrorRecord? known, RecordText mine) =>
+        known is { IsDeleted: false, Data: { } data } && (mine.UpdatedAt == default || Read(mine.Collection, data) is not { } both || mine.Revision >= both.Revision) ? data : null;
+
+    /// <summary>
+    /// The file is an older version than the one the cloud had last: a backup or a sync program brought it back. A save raises the revision whatever the clock
+    /// says; a file changed by hand keeps the revision and the time it had, and one without a time says nothing of its age: these are changes.
+    /// </summary>
+    private static bool IsOlder(MirrorRecord? known, RecordText copy) =>
+        known is not null && copy.UpdatedAt != default && (known.IsDeleted
+            ? !IsLater(copy.UpdatedAt, TimeOf(known))
+            : known.Data is { } data && Read(copy.Collection, data) is { } both && copy.Revision <= both.Revision && IsLater(both.UpdatedAt, copy.UpdatedAt));
+
+    /// <summary>The version the cloud had last takes the place of an older one; a record that was deleted since then goes into the trash again.</summary>
+    private static LocalFile? PutBack(Library list, MirrorState state, string key, MirrorRecord known, LocalFile copy)
+    {
+        Log.Info($"Cloud list: {copy.Path} is an older version, {(known.IsDeleted ? "it was deleted since then" : "the later one takes its place")}");
+        if (known.IsDeleted)
+        {
+            MoveToTrash(list.FolderPath, copy.Path);
+            return null;
+        }
+
+        var collection = SplitKey(key).Collection;
+        var (path, stamp) = Write(list, state, collection, (JsonObject)JsonNode.Parse(known.Data!)!, copy);
+        Remember(state, key, known with { Path = path, Stamp = stamp });
+        return new LocalFile(path, stamp, Read(collection, known.Data!));
+    }
+
+    /// <summary>Puts the later version back in the place of every older file; true when there was one.</summary>
+    private static bool PutBackOlder(Library list, MirrorState state, List<ScannedFile> files)
+    {
+        var isAny = false;
+        foreach (var (key, path, stamp, changed, _) in files)
+        {
+            if (changed is null || state.Waiting.ContainsKey(key) || state.Records.GetValueOrDefault(key) is not { } known || !IsOlder(known, changed))
+            {
+                continue;
+            }
+
+            try
+            {
+                PutBack(list, state, key, known, new LocalFile(path, stamp, changed));
+                isAny = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // in use: the next round
+            }
+        }
+
+        return isAny;
+    }
 
     /// <summary>When a record that is gone from the folder was deleted, as the journal says; null for a file removed by hand: nobody knows.</summary>
     private static DateTimeOffset? DeletionOf(MirrorRecord known, string id, IReadOnlyDictionary<string, DateTimeOffset> deletions) =>
@@ -485,6 +575,11 @@ public static class CloudRecordMirror
         if (TaskRules.ChangedFields(here, there).Count == 0)
         {
             return null;
+        }
+
+        if (here is ITaskRecord own && there is ITaskRecord other && (RecordFormat.IsNewer(own) || RecordFormat.IsNewer(other)))
+        {
+            throw new NotSupportedException("a newer MatDo wrote it, this one cannot merge it");
         }
 
         var (later, earlier) = IsLater(mine.UpdatedAt, at) ? (here, there) : (there, here);
@@ -701,6 +796,7 @@ public static class CloudRecordMirror
             Directory.CreateDirectory(root);
             LibraryFiles.WriteManifest(root, manifest);
             state.Folder = manifest.Created;
+            state.Mark = ReadMark(root) ?? "";
         }
 
         var path = LibraryLayout.SettingsFileName;
@@ -791,6 +887,9 @@ public static class CloudRecordMirror
         /// <summary>One made at another time: this computer knows nothing of what is or was in it.</summary>
         Another,
 
+        /// <summary>An older copy of it (a backup is back): what is missing in it was not deleted.</summary>
+        Copy,
+
         /// <summary>Not there, or its list file cannot be read right now: nobody knows.</summary>
         Away,
     }
@@ -803,8 +902,44 @@ public static class CloudRecordMirror
         }
 
         return LibraryFiles.ReadManifest(list.FolderPath) is not { } manifest ? ListFolder.Away
-            : manifest.Created == state.Folder ? ListFolder.Own
-            : ListFolder.Another;
+            : manifest.Created != state.Folder ? ListFolder.Another
+            : ReadMark(list.FolderPath) is not { } mark ? ListFolder.Away
+            : mark == state.Mark ? ListFolder.Own
+            : ListFolder.Copy;
+    }
+
+    /// <summary>The mark this computer left in the folder; empty without one, null when it cannot be read right now.</summary>
+    private static string? ReadMark(string root)
+    {
+        try
+        {
+            var file = LibraryLayout.MirrorMarkFile(root, SettingsService.DeviceId());
+            return File.Exists(file) ? LibraryFiles.FromJson<FolderMark>(File.ReadAllText(file))?.Mark ?? "" : "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Leaves a new mark in the folder, the one <c>mirror.json</c> then names.</summary>
+    private static void LeaveMark(Library list, MirrorState state)
+    {
+        if (state.Folder is null || FolderOf(list, state) != ListFolder.Own)
+        {
+            return;
+        }
+
+        var mark = new FolderMark(Guid.NewGuid().ToString("N"), AppClock.Now);
+        try
+        {
+            LibraryFiles.WriteJson(LibraryLayout.MirrorMarkFile(list.FolderPath, SettingsService.DeviceId()), mark);
+            state.Mark = mark.Mark;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the folder keeps the one it has
+        }
     }
 
     private static Dictionary<string, string> ProjectNames(string root)
@@ -910,10 +1045,16 @@ public static class CloudRecordMirror
     /// </summary>
     private sealed record MirrorRecord(string Hash, string Stamp, string Path, bool IsDeleted, string? Data, DateTimeOffset? UpdatedAt = null);
 
+    /// <summary>What this computer leaves in the folder with every <see cref="Save"/> that has something new.</summary>
+    private sealed record FolderMark(string Mark, DateTimeOffset At);
+
     private sealed record MirrorState
     {
         /// <summary>When the list file of the folder was made that all this belongs to (null: the folder has none yet).</summary>
         public DateTimeOffset? Folder { get; set; }
+
+        /// <summary>The <see cref="FolderMark"/> this computer left there last (empty: none).</summary>
+        public string Mark { get; set; } = "";
 
         public Dictionary<string, MirrorRecord> Records { get; init; } = new(StringComparer.Ordinal);
 
