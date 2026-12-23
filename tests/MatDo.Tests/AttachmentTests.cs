@@ -118,6 +118,7 @@ public sealed class AttachmentTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(root, "Anhänge", task.Id)));
         Assert.Single(Directory.GetFiles(Path.Combine(root, ".thixdo", "trash"), "Beleg.pdf", SearchOption.AllDirectories));
         Assert.Contains(TaskService.HistoryOf(task), entry => entry.Summary == "Anhang entfernt" && entry.Path == $"Anhänge/{task.Id}/Beleg.pdf");
+        Assert.Empty(LibraryJournal.Deletions(root)); // the task itself is still there
         await Assert.ThrowsAsync<BusinessException>(() => AttachmentService.RemoveAsync(attachment));
     }
 

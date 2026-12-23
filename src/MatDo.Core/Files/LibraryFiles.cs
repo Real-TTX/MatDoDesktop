@@ -69,8 +69,25 @@ public static class LibraryFiles
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
-        File.WriteAllBytes(temporary, bytes);
-        File.Move(temporary, path, overwrite: true);
+        try
+        {
+            File.WriteAllBytes(temporary, bytes);
+
+            // who looks for changes knows a file by its size and its time: two versions within one tick of the clock (up to 16 ms) must not look the same
+            var (before, now) = (File.GetLastWriteTimeUtc(path), File.GetLastWriteTimeUtc(temporary));
+            if (before >= now && before - now < TimeSpan.FromSeconds(1))
+            {
+                File.SetLastWriteTimeUtc(temporary, before.AddMilliseconds(10));
+            }
+
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the old file is in use: who tries again and again leaves nothing behind
+            File.Delete(temporary);
+            throw;
+        }
     }
 
     public static string ToJson<T>(T value) => JsonSerializer.Serialize(value, Options);

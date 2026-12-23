@@ -26,12 +26,14 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
   - `tests/MatDo.Tests` (no UI): the format (`FormatTests`: paths and safe names, unknown
     fields kept, check-off rules incl. repeating tasks / end date / sub-tasks / deadline shift / 100 completions, merge per field), folder lists
     (`ProjectViewTests`: the field view, the board's moves with sub-tasks and order, the calendar and a task moved onto a day; `LibraryTests`: readable files, moves with name/project/completion, sub-tasks along, trash, two computers (a change shows on the other; different
-    fields of one task both kept), the quick add with keywords and page defaults, views, projects/sections/labels, a second inbox adopted, read only
+    fields of one task both kept, also right after the other one renamed it), the quick add with keywords and page defaults, views, projects/sections/labels, a second inbox adopted, read only
     for a higher formatVersion (list and record), files written by hand, the index as cache, the sample list), MatDo against `FakeMatDo`
     (`MatDoTests`: sign-in in the browser, feed full/incremental/deleted/full again, members of a team project, PATCH with only the changed fields,
     server check-offs, server quick add and parse marks, offline queue with clientId and temp ids, 401 signs the list out), MatCloud against
     `FakeCloud` (`CloudSyncTests`: list definitions without secrets, the cloud list mirrored both ways, tombstones, a lost push merged per field and
-    pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, the MatCloud list takes none; `MatDoAttachmentTests` against `FakeMatDo`: up, cached download, only one's own removed, nothing queued offline, an older MatDo takes none), setup/autostart/updates (`PlatformTests`).
+    pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths; an old state of this computer never goes over a
+    newer one: offline, signed out and in again, without a base, a deletion against a change, a save right after the file moved, a file in use, a folder emptied or
+    away, a MatCloud whose data was deleted or that got an older backup back – `FakeCloud.ChangeElsewhere`, `DeleteElsewhere`, `DeleteData`, `Backup`/`Restore`), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, the MatCloud list takes none; `MatDoAttachmentTests` against `FakeMatDo`: up, cached download, only one's own removed, nothing queued offline, an older MatDo takes none), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
   - `tests/MatDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
     and checked off, sub-tasks fold, reorder, projects and labels made in their forms, filter and Erledigt, the quick add window, reminders, a
@@ -84,8 +86,8 @@ src/MatDo.Core       (no UI) models, business layer (static classes), list files
   Business/           TaskService (views Today/Upcoming/OfProject
                       (tree with sections)/OfLabel/Search/Completed, every change of a task), ProjectService (+ sections), LabelService, KeywordService,
                       QuickAddService (+ QuickAddDefaults, TaskFormat, ReminderService), LibraryService (CRUD of lists, open, scan, watch loop, MatDo
-                      sign-in, EnsureCloudList, WebUrl/WebUrlOf), LibrarySession, CloudSyncService + CloudSyncItems (libraries) + CloudRecordMirror (the
-                      records of the cloud list, mirror.json with the base of each record), HotkeyService, SampleLibrary, AccessPolicy, SettingsService,
+                      sign-in, EnsureCloudList, WebUrl/WebUrlOf), LibrarySession, CloudSyncService (the loop: read, send, long poll) + CloudSyncItems
+                      (libraries) + CloudRecordMirror (the records of the cloud list; mirror.json with the base of each record and what waits), HotkeyService, SampleLibrary, AccessPolicy, SettingsService,
                       UpdateService, AutostartService, InstallService, InstallerOptions, MacAppBundle, Database, Format,
                       AttachmentService + AttachmentText (the limits: MatDo.Domain's AttachmentRules)
 src/MatDo            the app (Avalonia): App (start, single instance, setup, tray, reminders every 20 s, the global shortcut), MainWindow (title bar
@@ -107,13 +109,15 @@ docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, image
 
 - **The files are the truth.** The index is a cache per computer; never put a database on the share. Every write goes through `ITaskSource` (the file
   atomically, then a journal line of THIS device), then the index. A save carries the record it started from (`original`); when the file has another
-  revision, the save **merges per field** (`TaskRules.Merge`: what this save changed wins, the rest from the newer version, comments and check-offs by
-  id) – nothing is locked, nothing overwritten silently. A MatDo list sends only the changed fields (PATCH) – the server keeps the rest.
+  revision or time, the save **merges per field** (`TaskRules.Merge`: what this save changed wins, the rest from the newer version, comments and check-offs by
+  id) – nothing is locked, nothing overwritten silently. When the file is not where the index says (renamed, checked off or deleted elsewhere a moment ago),
+  the folder is read first (`FolderSource.EntryOf`). A MatDo list sends only the changed fields (PATCH) – the server keeps the rest.
 - **Check-offs** only through `TaskService.CompleteAsync`/`ReopenAsync` → the source (`TaskRules.Complete`/`Reopen` in folder lists, the server in
   MatDo). Moving, completing and deleting take sub-tasks along (any depth).
 - **The inbox** of a folder or cloud list has the id `inbox` (FORMAT.md); a second project with `isInbox` gives its tasks to it and goes into the trash.
-- **Cloud list**: one per account, made when the computer connects (`LibraryService.EnsureCloudList`, folder `Dokumente/MatDo/ThixCloud`); a folder
-  without `.thixdo/library.json` sends nothing (above all no deletions); ids from the cloud are checked (`CloudRecordMirror.IsSafeId`); its definition
+- **Cloud list**: one per account, made when the computer connects (`LibraryService.EnsureCloudList`, folder `Dokumente/MatDo/MatCloud`); **the sync reads
+  before it sends**, always (Decisions); a folder without `.thixdo/library.json` sends nothing (above all no deletions); two write into this folder, the sync
+  and the open list: only under `CloudRecordMirror.Writing`; ids from the cloud are checked (`CloudRecordMirror.IsSafeId`); its definition
   never travels in `libraries`. Secrets (share passwords, MatDo tokens) stay on each computer (TokenStore), never in the cloud.
 - Business layer: **static classes** only; no file I/O in models or UI; **every permission and policy check in the business layer** (`AccessPolicy`,
   `LibrarySession.EnsureWritable` = the source's `ReadOnlyReason`), the UI only disables what is not allowed.
@@ -133,8 +137,18 @@ docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, image
 - Folder lists: a task whose project is missing lies in `Aufgaben/Ohne Projekt/`; an empty project folder of `Aufgaben/` is removed.
 - The manifest has `created` (and `createdBy`); journal ids are strings (`"i": "7c0a…"`).
 - The auto-made inbox of the **cloud** list is stamped `updatedAt` 1970-01-01, so the inbox of another device (with its sections) always wins over it.
-- A cloud record that lost a push, or that came newer while this computer changed it, is merged against the version both had (`mirror.json` keeps it) and
-  stamped later than both, so the merge goes up with the next round.
+- **An old state of this computer never goes over newer changes in MatCloud** (23.12.2026; FORMAT.md › MatCloud, CONCEPT.md › Conflicts; the iPhone reads
+  first, too). MatCloud compares only the time of whole records, so the client decides: `CloudSyncService.RoundAsync` pulls, then pushes, until nothing is left to
+  send. `CloudRecordMirror` merges a record changed on both sides against its base, the version both had (`mirror.json`): per field, a field both changed is
+  the later one's; without a base the later version as a whole, with the comments, check-offs and sections of both. The merge is stamped 2 ms after the
+  later of the two, so it goes up, but never over what a third device changed after them.
+  - The bases outlive signing out: only another account forgets them (`IsSameAccount`; the addresses of matcloud.info are one server).
+  - `LastRevision` 0 = everything is read again: after a sign-in, when the cloud's highest revision is below the one read, when `mirror.json` is missing or
+    of an older MatDo, and when the folder was made anew (`MirrorState.Folder` = `created` of its `library.json`: what is missing in it was not deleted).
+    What the cloud does not know any more goes up again.
+  - What cannot be taken over right now (a file in use, the drive away, a record this MatDo cannot read) waits in `mirror.json`; that record is not sent
+    before.
+  - A deletion counts from its time in the journal; a file removed by hand deletes only what nobody changed since.
 - MatDo lists: tasks (create, change, check off, reopen, delete, reorder, comments, quick add) are queued offline; **projects, labels and sections need the
   connection** (refused with a sentence offline). The keywords of a MatDo list are MatDo's (read only here). The quick add of a MatDo list made offline
   keeps the raw text and lets MatDo parse it when it is sent (`tasks/quick` with its clientId).

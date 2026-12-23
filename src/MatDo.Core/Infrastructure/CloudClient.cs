@@ -44,6 +44,13 @@ internal sealed class CloudClient : IDisposable
     public Task<WaitResult> WaitAsync(long since, int timeoutSeconds, CancellationToken cancellationToken) =>
         _client.WaitAsync(since, timeoutSeconds, cancellationToken);
 
+    /// <summary>
+    /// The highest revision of the cloud now, for a computer that has read up to <paramref name="read"/>: a long poll that says to have read one less answers
+    /// at once (only a cloud that is behind by exactly one lets it wait a second).
+    /// </summary>
+    public async Task<long> GetLatestAsync(long read, CancellationToken cancellationToken) =>
+        (await _client.WaitAsync(Math.Max(0, read - 1), 1, cancellationToken)).Latest;
+
     public Task<SyncPushResponse> PushAsync(SyncPushRequest request, CancellationToken cancellationToken) =>
         _client.PushAsync(request, cancellationToken);
 

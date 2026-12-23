@@ -209,4 +209,50 @@ public static class LibraryJournal
         entries.Sort((a, b) => a.Time.CompareTo(b.Time));
         return entries;
     }
+
+    /// <summary>When the records that went into the trash were deleted (the last time each), by id; removed attachments are not in it.</summary>
+    public static IReadOnlyDictionary<string, DateTimeOffset> Deletions(string root)
+    {
+        var deletions = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        var directory = LibraryLayout.JournalDirectory(root);
+        if (!Directory.Exists(directory))
+        {
+            return deletions;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(directory, "*.jsonl"))
+        {
+            try
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                while (reader.ReadLine() is { } line)
+                {
+                    if (!line.Contains("\"" + nameof(JournalChange.Deleted) + "\"", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (JsonSerializer.Deserialize<JournalEntry>(line, Options) is { Change: JournalChange.Deleted, Id: { } id } entry && !LibraryLayout.IsAttachmentPath(entry.Path)
+                            && (!deletions.TryGetValue(id, out var known) || entry.Time > known))
+                        {
+                            deletions[id] = entry.Time;
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // a broken line is skipped
+                    }
+                }
+            }
+            catch (IOException)
+            {
+                // the share is away for a moment: nobody knows then
+            }
+        }
+
+        return deletions;
+    }
 }

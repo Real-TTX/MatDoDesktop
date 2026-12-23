@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using MatCloud.Contract;
 
 namespace MatDo.Tests;
@@ -7,7 +9,8 @@ namespace MatDo.Tests;
 /// <summary>
 /// MatCloud in memory, after the rules of <see cref="CloudContract"/> and <see cref="SyncContract"/>: the sign-in with a
 /// password and in the browser (a code that a test approves or denies), the account, and the general sync of MatDo – one
-/// revision counter, tombstones, the last writer wins by UpdatedAt (a delete too). Enough to test the desktop side.
+/// revision counter, tombstones, the last writer wins by UpdatedAt (a delete too), the long poll. Another device changes records
+/// with <see cref="ChangeElsewhere"/>, the data can be deleted and an older backup restored. Enough to test the desktop side.
 /// </summary>
 internal sealed class FakeCloud : HttpMessageHandler
 {
@@ -32,12 +35,105 @@ internal sealed class FakeCloud : HttpMessageHandler
 
     public long Revision => _revision;
 
+    /// <summary>What the long poll answers: the highest revision there is (0: nothing) – lower than before when the data was deleted or an older backup is back.</summary>
+    public long Latest
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return IsAlwaysBehind || Items.Count == 0 ? 0 : Items.Values.Max(item => item.Revision);
+            }
+        }
+    }
+
+    /// <summary>A cloud whose long poll names a revision below what a device has read, every time.</summary>
+    public bool IsAlwaysBehind { get; set; }
+
+    /// <summary>Every item a device sent, in order (also what was refused).</summary>
+    public List<SyncItemDto> Pushed { get; } = [];
+
+    /// <summary>How many requests of the sync came in: reading, sending and waiting.</summary>
+    public int Requests { get; private set; }
+
+    /// <summary>The space of the plan is used up: every push answers 507.</summary>
+    public bool IsFull { get; set; }
+
+    /// <summary>A cloud that takes nothing and names what it has instead, every time.</summary>
+    public bool IsRefusing { get; set; }
+
+    /// <summary>The most items one answer has: with a small number, reading takes several requests.</summary>
+    public int PageSize { get; set; } = SyncContract.MaxBatchSize;
+
+    /// <summary>The network breaks off when this many more answers were read (once).</summary>
+    public int? BreaksOffAfter { get; set; }
+
+    /// <summary>What happens while the next push is on its way: after the device read the cloud and its own files, before the cloud takes it (once).</summary>
+    public Func<Task>? DuringNextPush { get; set; }
+
     /// <summary>The live items of a collection as the cloud has them.</summary>
     public List<SyncItemDto> Live(string collection)
     {
         lock (_gate)
         {
             return Items.Values.Where(item => item.Collection == collection && !item.IsDeleted).ToList();
+        }
+    }
+
+    /// <summary>Another device changes a record of the cloud (or makes it); <paramref name="at"/> is what its clock says.</summary>
+    public void ChangeElsewhere(string collection, string key, DateTimeOffset at, Action<JsonObject> change)
+    {
+        lock (_gate)
+        {
+            var record = Items.TryGetValue((collection, key), out var current) && current.Data is { } data ? JsonNode.Parse(data)!.AsObject() : new JsonObject { ["id"] = key };
+            change(record);
+            record["revision"] = (record["revision"]?.GetValue<long>() ?? 0) + 1;
+            record["updatedAt"] = at.ToString("O", CultureInfo.InvariantCulture);
+            record["updatedBy"] = "Annas iPhone";
+            Store(new SyncItemDto { Collection = collection, Key = key, Data = record.ToJsonString(), UpdatedAt = at }, "Annas iPhone");
+        }
+    }
+
+    /// <summary>Another device deletes a record of the cloud.</summary>
+    public void DeleteElsewhere(string collection, string key, DateTimeOffset at)
+    {
+        lock (_gate)
+        {
+            Store(new SyncItemDto { Collection = collection, Key = key, UpdatedAt = at, IsDeleted = true }, "Annas iPhone");
+        }
+    }
+
+    /// <summary>The person deleted the data of MatDo in MatCloud: the items are gone for good (no tombstones), the devices are signed out.</summary>
+    public void DeleteData()
+    {
+        lock (_gate)
+        {
+            Items.Clear();
+            _devices.Clear();
+        }
+    }
+
+    /// <summary>What the cloud has now, for <see cref="Restore"/>.</summary>
+    public IReadOnlyList<SyncItemDto> Backup()
+    {
+        lock (_gate)
+        {
+            return [.. Items.Values];
+        }
+    }
+
+    /// <summary>An older backup of the cloud is back: its items, and the revisions go on from there.</summary>
+    public void Restore(IReadOnlyList<SyncItemDto> backup)
+    {
+        lock (_gate)
+        {
+            Items.Clear();
+            foreach (var item in backup)
+            {
+                Items[(item.Collection, item.Key)] = item;
+            }
+
+            _revision = backup.Count == 0 ? 0 : backup.Max(item => item.Revision);
         }
     }
 
@@ -169,51 +265,74 @@ internal sealed class FakeCloud : HttpMessageHandler
                 return Json(HttpStatusCode.OK, new AccountInfo(UserName, DisplayName, device.Name, CloudApps.Do, "test"));
 
             case SyncContract.Wait:
-                lock (_gate)
+            {
+                // as MatCloud: at once when the highest revision is another one than the device knows (a lower one, too), else as soon as it changes
+                var since = long.Parse(query["since"] ?? "0", CultureInfo.InvariantCulture);
+                var until = DateTime.UtcNow.AddSeconds(Math.Clamp(int.Parse(query["timeout"] ?? "25", CultureInfo.InvariantCulture), 1, 30));
+                CountRequest();
+                while (Latest == since && DateTime.UtcNow < until)
                 {
-                    return Json(HttpStatusCode.OK, new WaitResult(_revision));
+                    await Task.Delay(10, cancellationToken);
                 }
+
+                return Json(HttpStatusCode.OK, new WaitResult(Latest));
+            }
 
             case SyncContract.Changes:
             {
-                var since = long.Parse(query["since"] ?? "0", System.Globalization.CultureInfo.InvariantCulture);
-                var limit = Math.Clamp(int.Parse(query["limit"] ?? "100", System.Globalization.CultureInfo.InvariantCulture), 1, SyncContract.MaxBatchSize);
+                var since = long.Parse(query["since"] ?? "0", CultureInfo.InvariantCulture);
+                var limit = Math.Clamp(int.Parse(query["limit"] ?? "100", CultureInfo.InvariantCulture), 1, SyncContract.MaxBatchSize);
+                CountRequest();
                 lock (_gate)
                 {
+                    if (BreaksOffAfter is { } left)
+                    {
+                        BreaksOffAfter = left > 0 ? left - 1 : null;
+                        if (left == 0)
+                        {
+                            throw new HttpRequestException("The network is gone.");
+                        }
+                    }
+
                     var newer = Items.Values.Where(item => item.Revision > since).OrderBy(item => item.Revision).ToList();
-                    var items = newer.Take(limit).ToList();
-                    return Json(HttpStatusCode.OK, new SyncChangeSet(items, items.Count > 0 ? items[^1].Revision : since, newer.Count > limit));
+                    var items = newer.Take(Math.Min(limit, PageSize)).ToList();
+                    return Json(HttpStatusCode.OK, new SyncChangeSet(items, items.Count > 0 ? items[^1].Revision : since, newer.Count > items.Count));
                 }
             }
 
             case SyncContract.Push:
             {
                 var push = (await request.Content!.ReadFromJsonAsync<SyncPushRequest>(CloudContract.Json, cancellationToken))!;
+                CountRequest();
                 if (Validate(push) is { } problem)
                 {
                     return Json(HttpStatusCode.BadRequest, problem);
                 }
 
+                if (DuringNextPush is { } meanwhile)
+                {
+                    DuringNextPush = null;
+                    await meanwhile();
+                }
+
                 lock (_gate)
                 {
+                    Pushed.AddRange(push.Items);
+                    if (IsFull)
+                    {
+                        return Json(HttpStatusCode.InsufficientStorage, new ApiError("Dein Speicher ist voll.", "quota"));
+                    }
+
                     var results = new List<SyncPushResult>();
                     foreach (var item in push.Items)
                     {
-                        if (Items.TryGetValue((item.Collection, item.Key), out var current) && current.UpdatedAt > item.UpdatedAt)
+                        if (Items.TryGetValue((item.Collection, item.Key), out var current) && (IsRefusing || current.UpdatedAt > item.UpdatedAt))
                         {
                             results.Add(new SyncPushResult(item.Collection, item.Key, current.Revision, false, current));
                             continue;
                         }
 
-                        var stored = item with
-                        {
-                            Data = item.IsDeleted ? null : item.Data,
-                            ContentHash = item.IsDeleted ? null : item.ContentHash,
-                            Source = device.Name,
-                            Revision = ++_revision,
-                        };
-                        Items[(item.Collection, item.Key)] = stored;
-                        results.Add(new SyncPushResult(item.Collection, item.Key, stored.Revision, true));
+                        results.Add(new SyncPushResult(item.Collection, item.Key, Store(item, device.Name).Revision, true));
                     }
 
                     return Json(HttpStatusCode.OK, new SyncPushResponse(results, _revision));
@@ -222,6 +341,28 @@ internal sealed class FakeCloud : HttpMessageHandler
 
             default:
                 return Json(HttpStatusCode.NotFound, new ApiError("Nicht gefunden."));
+        }
+    }
+
+    /// <summary>Stores an item with the next revision (the caller holds the gate).</summary>
+    private SyncItemDto Store(SyncItemDto item, string source)
+    {
+        var stored = item with
+        {
+            Data = item.IsDeleted ? null : item.Data,
+            ContentHash = item.IsDeleted ? null : item.ContentHash,
+            Source = source,
+            Revision = ++_revision,
+        };
+        Items[(item.Collection, item.Key)] = stored;
+        return stored;
+    }
+
+    private void CountRequest()
+    {
+        lock (_gate)
+        {
+            Requests++;
         }
     }
 

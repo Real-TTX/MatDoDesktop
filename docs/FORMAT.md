@@ -100,8 +100,9 @@ computer keeps an index as a cache, made again from the files at any time. The f
 A save writes the file atomically, then appends a journal line of THIS device:
 `{"t":"…","c":"Saved|Moved|Deleted|Completed|Reopened","p":"<path>","f":"<from path>","i":"<id>","s":"<summary>","d":"ANNA-PC"}`.
 The other computers read only whole new lines and look at those files again – that is how a check-off on one computer shows on the others within
-seconds. The journals are also the history of a record. When the file has another `revision` than the one the save started from, the save merges per
-field (CONCEPT.md › Conflicts) and writes the merged record with the next revision.
+seconds. The journals are also the history of a record. When the file has another `revision` (or `updatedAt`) than the one the save started from, the
+save merges per field (CONCEPT.md › Conflicts) and writes the merged record with the next revision. When the file is not where this computer knows it, or
+another record is in it by now, the save looks for its record by the id first.
 
 ## MatCloud
 
@@ -115,10 +116,29 @@ App id **`do`** in MatCloud's general sync (contract 1.26.0). The account has **
 | `settings` | `settings` | the settings JSON |
 | `libraries` | list id | the other lists of the person (folder, NAS, MatDo) – name, kind, path or server – **never a password or token**, so another computer can offer them |
 
-`UpdatedAt` of the item = `updatedAt` of the record; a delete is the tombstone of the item (MatCloud keeps it). The cloud's rule is last writer wins
-per item; a push that lost gets the item that won (`Current`) – the client merges per field against its base and pushes the merged record again.
-The desktop keeps the cloud list as a **local folder in the format above** and mirrors it record by record (state in `mirror.json` beside its index,
-never in the list): a folder without `.thixdo/library.json` sends nothing (above all no deletions). iOS keeps the items in its own store.
+`UpdatedAt` of the item = `updatedAt` of the record; a delete is the tombstone of the item (MatCloud keeps it), its `UpdatedAt` is when the record was
+deleted. The cloud's rule is last writer wins per item, by this time alone: it cannot tell a change from the old state of a device that was away. So the
+client takes care of it:
+
+- **Read first, then send.** Everything above the last revision read is taken over before anything goes up. A record changed on both sides is merged per
+  field against its **base**: the version the cloud had when this device last read or sent it (CONCEPT.md › Conflicts).
+- **Only what is newer here goes up**, or what the cloud does not have. A merge is stamped just after the later of its two versions, not with the time of
+  the sync: it goes over these two, but not over what a third device changed after them. A push that lost gets the item that won (`Current`); it is
+  merged and sent again.
+- **Everything is read again** (from revision 0) after a sign-in, and when the cloud's highest revision is below the one read: its data was deleted, or an
+  older backup is back. In the same account the bases stay. What the cloud does not know any more goes up again, and so does a record it has in an older
+  version than the base. A deletion is not repeated: a record the backup brought back is back on the devices, too.
+
+The desktop keeps the cloud list as a **local folder in the format above** and mirrors it record by record. Its `mirror.json` lies beside the index, never
+in the list:
+
+- `records`: per record the base (the text, its hash and its time) and the file it is in here.
+- `waiting`: versions of the cloud that could not be taken over yet (a file in use, the drive away, a record of a newer MatDo). They are tried again each
+  round, and until then this computer does not send its own version of them.
+- `folder`: the `created` of the `library.json` all this belongs to. A folder that was deleted and made anew has another one: what is missing in it was not
+  deleted, everything is read again. A folder without `.thixdo/library.json` sends nothing (above all no deletions).
+
+iOS keeps the items in its own store.
 
 ## Versions
 

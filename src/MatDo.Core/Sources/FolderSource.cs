@@ -97,7 +97,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     // ---- Read ------------------------------------------------------------------------------------------------------
 
     public Task<ScanResult> ScanAsync(LibraryIndex index, IProgress<WorkProgress>? progress, CancellationToken cancellationToken) =>
-        Task.Run(() => Scan(index, progress, cancellationToken), cancellationToken);
+        Task.Run(() => Alone(() => Scan(index, progress, cancellationToken)), cancellationToken);
 
     private ScanResult Scan(LibraryIndex index, IProgress<WorkProgress>? progress, CancellationToken cancellationToken)
     {
@@ -304,15 +304,15 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     }
 
     /// <summary>
-    /// Writes a record. When the file has another revision than <paramref name="original"/>, this save is merged per field with it; the record gets the next
-    /// revision of the file. The file moves when its name or folder changes. The caller holds the gate.
+    /// Writes a record. When the file has another revision or time than <paramref name="original"/>, this save is merged per field with it; the record gets the
+    /// next revision of the file. The file moves when its name or folder changes. The caller holds the gate.
     /// </summary>
     private T Save<T>(LibraryIndex index, T record, T? original, string summary, JournalChange change, DateTimeOffset? at = null)
         where T : class, ITaskRecord
     {
         var root = RootOrThrow;
         EnsureWritable();
-        var existing = index.Entry(record);
+        var existing = EntryOf(index, record);
         long revision;
         if (existing is not null)
         {
@@ -323,7 +323,8 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
                 throw new BusinessException(CoreLanguage.T("Das wurde mit einer neueren MatDo-Version gespeichert und lässt sich hier nur lesen. Aktualisiere MatDo.", "This was saved with a newer MatDo version and can only be read here. Update MatDo."));
             }
 
-            if (original is not null && current.Revision != original.Revision)
+            // (the MatCloud list: a version of another device can have the same revision as the one this save started from)
+            if (original is not null && (current.Revision != original.Revision || current.UpdatedAt != original.UpdatedAt))
             {
                 Log.Info($"List {Library.Id}: {record.Id} changed on {current.UpdatedBy} meanwhile (revision {current.Revision}, not {original.Revision}): merged per field");
                 record = TaskRules.Merge(original, record, current);
@@ -398,7 +399,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     {
         var root = RootOrThrow;
         EnsureWritable();
-        var entry = index.Entry(record) ?? throw new BusinessException(T("Das gibt es in der Liste nicht mehr.", "This no longer exists in the list."));
+        var entry = EntryOf(index, record) ?? throw new BusinessException(T("Das gibt es in der Liste nicht mehr.", "This no longer exists in the list."));
         var batch = Path.Combine(LibraryLayout.TrashDirectory(root), AppClock.Now.ToString(TrashStampFormat, CultureInfo.InvariantCulture));
         var records = record switch
         {
@@ -409,7 +410,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
 
         foreach (var item in records)
         {
-            if (index.Entry(item) is not { } itemEntry)
+            if (EntryOf(index, item) is not { } itemEntry)
             {
                 continue;
             }
@@ -683,12 +684,50 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         await _writeGate.WaitAsync(cancellationToken);
         try
         {
-            return await Task.Run(write, cancellationToken);
+            return await Task.Run(() => Alone(write), cancellationToken);
         }
         finally
         {
             _writeGate.Release();
         }
+    }
+
+    /// <summary>In the folder of the MatCloud list the sync reads and writes, too: never both at once.</summary>
+    private T Alone<T>(Func<T> action)
+    {
+        if (Library.Kind != LibraryKind.Cloud)
+        {
+            return action();
+        }
+
+        lock (CloudRecordMirror.Writing)
+        {
+            return action();
+        }
+    }
+
+    /// <summary>
+    /// The entry of a record that is about to be written. The index reads the folder only a moment after another device changed something there: when the file
+    /// is not where the index says (renamed, checked off, deleted), it reads first, so this change meets the version that is there now. Null: not in the list
+    /// (any more).
+    /// </summary>
+    private IndexEntry? EntryOf(LibraryIndex index, ITaskRecord record)
+    {
+        if (index.Entry(record) is { } entry && !IsFileOf(entry))
+        {
+            Log.Info($"List {Library.Id}: {entry.Path} is not the file of {record.Id} any more, reading the folder first");
+            Scan(index, null, CancellationToken.None);
+        }
+
+        return index.Entry(record);
+    }
+
+    /// <summary>The file of an entry is there and has its record in it – also when it is broken or in use: then it is another version of it at most.</summary>
+    private bool IsFileOf(IndexEntry entry)
+    {
+        var file = new FileInfo(LibraryLayout.ToLocal(RootOrThrow, entry.Path));
+        return file.Exists
+            && (StampOf(file) == entry.Stamp || ReadRecord(file.FullName, LibraryIndex.KindOf(entry.Record)) is not { } record || record.Id == entry.Record.Id);
     }
 
     private void EnsureWritable()
