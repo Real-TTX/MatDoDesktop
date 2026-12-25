@@ -250,7 +250,7 @@ public sealed class TaskForm : UserControl
         _frame.Subtitle = isNew ? "" : Subtitle(_task);
         _content.Text = _task.Content;
         _description.Text = _task.Description ?? "";
-        _due.Load(_task.DueDate, _task.DueTime, _task.Recurrence);
+        _due.Load(_task.DueDate, _task.DueTime, _task.Recurrence, _task.DurationMinutes, _task.Time == _task.DueTime ? null : _task.Time);
         _deadline.SelectedDate = _task.DeadlineDate?.ToDateTime(TimeOnly.MinValue);
         _priority.SelectedIndex = Math.Clamp(_task.Priority, 1, 4) - 1;
         _labels.Children.Clear();
@@ -468,6 +468,7 @@ public sealed class TaskForm : UserControl
             Description = _description.Text,
             DueDate = date,
             DueTime = time,
+            DurationMinutes = _due.Minutes,
             Recurrence = rule,
             RecurrenceText = keepText ? _task.RecurrenceText : null,
             DeadlineDate = _deadline.SelectedDate is { } deadline ? DateOnly.FromDateTime(deadline) : null,

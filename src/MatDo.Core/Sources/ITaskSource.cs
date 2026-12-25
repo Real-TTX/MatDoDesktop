@@ -5,7 +5,7 @@ using MatDo.Core.Models;
 namespace MatDo.Core.Sources;
 
 /// <summary>What the quick add sends: the text and the defaults of the page (they lose against the text, as in MatDo's dialog).</summary>
-public sealed record QuickAddRequest(string Text, string? ProjectId = null, string? SectionId = null, string? ParentId = null, DateOnly? DueDate = null, string? LabelId = null);
+public sealed record QuickAddRequest(string Text, string? ProjectId = null, string? SectionId = null, string? ParentId = null, DateOnly? DueDate = null, string? LabelId = null, TimeOnly? DueTime = null);
 
 /// <summary>A member of a MatDo team project (for the assignee).</summary>
 public sealed record ProjectMember(string Id, string Name);
@@ -21,6 +21,9 @@ public sealed record QuickAddPreview
     public DateOnly? DueDate { get; init; }
 
     public TimeOnly? DueTime { get; init; }
+
+    /// <summary>How long the task takes, in minutes ("30 Min.", "9–10:30").</summary>
+    public int? DurationMinutes { get; init; }
 
     public string? Recurrence { get; init; }
 
@@ -58,6 +61,12 @@ internal interface ITaskSource : IDisposable
 
     /// <summary>The server parses, checks off and keeps the history itself (MatDo); MatDo only asks.</summary>
     bool IsServer { get; }
+
+    /// <summary>The list keeps how long a task takes and the time of one occurrence (the timeline of Heute): every folder list; a MatDo server that says so.</summary>
+    bool PlansDays { get; }
+
+    /// <summary>The person of this computer in a MatDo list (the assignee of a team task taken into the day); null elsewhere.</summary>
+    string? PersonId { get; }
 
     /// <summary>Why the list cannot be written (null when it can): read only, signed out.</summary>
     string? ReadOnlyReason { get; }

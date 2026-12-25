@@ -59,12 +59,13 @@ public static class SampleLibrary
             Content = T("Angebot für Becker schreiben", "Write the quote for Becker"),
             DueDate = today,
             DueTime = new TimeOnly(14, 0),
+            DurationMinutes = 90,
             DeadlineDate = today.AddDays(2),
             Priority = 1,
             Labels = [wichtig.Id],
         });
         await TaskService.AddCommentAsync(angebot, T("Preise vom letzten Jahr plus 5 %.", "Last year’s prices plus 5%."));
-        await Save(new TaskItem { ProjectId = arbeit.Id, Content = T("Wochenbericht", "Weekly report"), DueDate = today, Recurrence = "w:1:5", RecurrenceText = T("jeden Freitag", "every Friday"), Priority = 2 });
+        await Save(new TaskItem { ProjectId = arbeit.Id, Content = T("Wochenbericht", "Weekly report"), DueDate = today, DurationMinutes = 45, Recurrence = "w:1:5", RecurrenceText = T("jeden Freitag", "every Friday"), Priority = 2 });
         await Save(new TaskItem { ProjectId = arbeit.Id, Content = T("Rückmeldung von Jana", "Feedback from Jana"), DueDate = today.AddDays(1), Labels = [warten.Id] });
         await Save(new TaskItem { ProjectId = arbeit.Id, Content = T("Server-Zertifikat erneuern", "Renew the server certificate"), DueDate = today.AddDays(-2), Priority = 2, Labels = [wichtig.Id] });
 

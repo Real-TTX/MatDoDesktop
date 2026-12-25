@@ -88,6 +88,10 @@ internal static class TaskCells
             var colour = task.IsCompleted ? "Mat.TextMuted" : due < today ? "Mat.DangerText" : due == today ? "Mat.SuccessText" : due == today.AddDays(1) ? "Mat.WarningText" : "Mat.TextMuted";
             chips.Children.Add(Chip("calendar", TaskFormat.Due(task, today), colour));
         }
+        else if (task.DurationMinutes is { } minutes)
+        {
+            chips.Children.Add(Chip("clock", Dates.Duration(minutes), "Mat.TextMuted"));
+        }
 
         if (task.IsRepeating)
         {
@@ -164,7 +168,7 @@ internal static class TaskCells
     /// <summary>The resources of a mark of the quick add (the parser's kinds, like MatDo's colours).</summary>
     public static string MarkColor(TokenKind kind) => kind switch
     {
-        TokenKind.Date or TokenKind.Time or TokenKind.Recurrence => "Mat.Success",
+        TokenKind.Date or TokenKind.Time or TokenKind.Duration or TokenKind.Recurrence => "Mat.Success",
         TokenKind.Project or TokenKind.Section => "Mat.Info",
         TokenKind.Label => "Mat.Warning",
         TokenKind.Priority or TokenKind.Deadline => "Mat.Danger",

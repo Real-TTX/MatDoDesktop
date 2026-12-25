@@ -23,7 +23,7 @@ public enum TaskView
 /// <summary>
 /// One page for every view of tasks: the title with what it holds, the quick add at the top (its defaults from the page: the project and its first section,
 /// today, the label – MatDo's QuickAddContext), the tasks in their groups. A project page has its sections (add, rename, move, delete) and „Bearbeiten“;
-/// a label page „Label bearbeiten“.
+/// a label page „Label bearbeiten“, Heute the switch between the list and the timeline of the day (<see cref="TaskDay"/>).
 /// </summary>
 public sealed class TaskViewPage : UserControl
 {
@@ -42,6 +42,10 @@ public sealed class TaskViewPage : UserControl
     private readonly ToggleButton _asBoard = ViewToggle("columns", T("Kanban", "Board"));
     private readonly ToggleButton _asCalendar = ViewToggle("calendar", T("Kalender", "Calendar"));
     private readonly StackPanel _viewSwitch;
+    private readonly TaskDay _day = new();
+    private readonly ToggleButton _todayList = ViewToggle("list", T("Liste", "List"));
+    private readonly ToggleButton _todayTimeline = ViewToggle("clock", T("Zeitleiste", "Timeline"));
+    private readonly StackPanel _todaySwitch;
     private string? _calendarProject;
 
     public TaskViewPage()
@@ -74,7 +78,14 @@ public sealed class TaskViewPage : UserControl
                 Ui.MainOf(this)?.ShowLabelForm(id);
             }
         };
-        _board.Message = _calendar.Message = _frame.Message;
+        _board.Message = _calendar.Message = _day.Message = _frame.Message;
+        _day.Opened += (_, task) => Ui.MainOf(this)?.ShowTaskForm(task.Id);
+        _day.Changed += (_, _) => Refresh();
+        _todayList.Click += (_, _) => SetTimeline(false);
+        _todayTimeline.Click += (_, _) => SetTimeline(true);
+        _todaySwitch = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 2, IsVisible = false, Children = { _todayList, _todayTimeline } };
+        Avalonia.Automation.AutomationProperties.SetName(_todaySwitch, T("Ansicht", "View"));
+        _frame.AddHeaderButton(_todaySwitch);
         _board.Opened += (_, task) => Ui.MainOf(this)?.ShowTaskForm(task.Id);
         _calendar.Opened += (_, task) => Ui.MainOf(this)?.ShowTaskForm(task.Id);
         _board.Changed += (_, _) => Refresh();
@@ -111,6 +122,12 @@ public sealed class TaskViewPage : UserControl
 
     internal TaskCalendar Calendar => _calendar;
 
+    /// <summary>The timeline of Heute.</summary>
+    internal TaskDay Day => _day;
+
+    /// <summary>Heute shows the timeline (the choice of this computer; a list that keeps no length has none).</summary>
+    internal bool IsTimeline => View == TaskView.Today && LibraryService.PlansDays && SettingsService.Get().TodayTimeline;
+
     /// <summary>The view the page shows now (list, board, calendar: the project's).</summary>
     internal string ShownView { get; private set; } = ProjectViews.List;
 
@@ -141,6 +158,9 @@ public sealed class TaskViewPage : UserControl
         _list.Empty = hasList ? _empty : _noList;
         _addSection.IsVisible = _editProject.IsVisible = View == TaskView.Project;
         _viewSwitch.IsVisible = View is TaskView.Project or TaskView.Inbox && hasList;
+        _todaySwitch.IsVisible = View == TaskView.Today && LibraryService.PlansDays;
+        _todayTimeline.IsChecked = IsTimeline;
+        _todayList.IsChecked = !IsTimeline;
         _editLabel.IsVisible = View == TaskView.Label;
         _addSection.IsEnabled = writable;
         _quickAdd.IsEnabled = writable;
@@ -155,6 +175,14 @@ public sealed class TaskViewPage : UserControl
                 _frame.TitleText.Text = T("Heute", "Today");
                 _frame.Subtitle = $"{Dates.Long(today)} · {Count(rows.Count)}";
                 _quickAdd.Defaults = new QuickAddDefaults(DueDate: today);
+                if (IsTimeline)
+                {
+                    _day.Show(today, rows);
+                    ShowBody(_day);
+                    Warn();
+                    return;
+                }
+
                 var overdue = rows.Where(row => row.Task.DueDate < today).ToList();
                 var groups = new List<TaskGroup>();
                 if (overdue.Count > 0)
@@ -244,11 +272,22 @@ public sealed class TaskViewPage : UserControl
     private void ShowBody(string view)
     {
         ShownView = view;
-        Control body = view == ProjectViews.Board ? _board : view == ProjectViews.Calendar ? _calendar : _list;
+        ShowBody(view == ProjectViews.Board ? _board : view == ProjectViews.Calendar ? _calendar : _list);
+    }
+
+    private void ShowBody(Control body)
+    {
         if (!ReferenceEquals(_frame.Body, body))
         {
             _frame.Body = body;
         }
+    }
+
+    /// <summary>Heute as the timeline or as the list (this computer remembers it).</summary>
+    internal void SetTimeline(bool timeline)
+    {
+        SettingsService.Remember(settings => settings with { TodayTimeline = timeline });
+        Refresh();
     }
 
     /// <summary>Switches the project's view (saved with the project, so every device shows it).</summary>

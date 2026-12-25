@@ -43,6 +43,10 @@ internal sealed class MatDoSource : ITaskSource
         "formatVersion", "sections", "attachments",
     };
 
+    private const string DurationKey = "matdo-duration";
+
+    private const string PersonKey = "matdo-person";
+
     private readonly string? _token;
     private readonly MatDoClient _client;
     private readonly string _queueFile;
@@ -76,6 +80,11 @@ internal sealed class MatDoSource : ITaskSource
 
     public bool IsServer => true;
 
+    /// <summary>MatDo says it with its feature <c>duration</c> (kept with the list, so it is known without a network, too).</summary>
+    public bool PlansDays { get; private set; }
+
+    public string? PersonId { get; private set; }
+
     public string? ReadOnlyReason => _readOnlyReason ?? (_opened ? null : T("MatDo ist nicht erreichbar.", "MatDo cannot be reached."));
 
     /// <summary>The changes waiting for MatDo.</summary>
@@ -91,6 +100,8 @@ internal sealed class MatDoSource : ITaskSource
 
         // the last state of the list is shown at once; changes are queued while MatDo is away
         _opened = true;
+        PlansDays = index.GetState(DurationKey) is not null;
+        PersonId = index.GetState(PersonKey);
         var me = await CallAsync(() => _client.MeAsync(cancellationToken));
         if (me.Keywords is { Count: > 0 } keywords)
         {
@@ -100,6 +111,10 @@ internal sealed class MatDoSource : ITaskSource
         index.SetState("matdo-account", me.Name);
         _features = me.Features;
         _userId = me.Id;
+        PlansDays = me.Features.Contains("duration");
+        PersonId = me.Id;
+        index.SetState(DurationKey, PlansDays ? "1" : null);
+        index.SetState(PersonKey, me.Id);
         if (FollowsEvents)
         {
             _ = Task.Run(FollowEventsAsync, CancellationToken.None);
@@ -521,6 +536,11 @@ internal sealed class MatDoSource : ITaskSource
             body["dueDate"] = due.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
+        if (request.DueTime is { } time)
+        {
+            body["dueTime"] = time.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+
         // offline: the text as it is, MatDo reads it when it gets it
         var inbox = index.All<TaskProject>().FirstOrDefault(project => project.IsInbox);
         var temp = new TaskItem
@@ -531,6 +551,7 @@ internal sealed class MatDoSource : ITaskSource
             SectionId = request.SectionId,
             ParentId = request.ParentId,
             DueDate = request.DueDate,
+            DueTime = request.DueTime,
             Source = TaskSources.Offline,
             CreatedAt = AppClock.Now,
             UpdatedAt = AppClock.Now,
@@ -553,6 +574,7 @@ internal sealed class MatDoSource : ITaskSource
                 Content = parsed.Content,
                 DueDate = parsed.DueDate,
                 DueTime = parsed.DueTime,
+                DurationMinutes = parsed.DurationMinutes,
                 Recurrence = parsed.Recurrence,
                 RecurrenceText = parsed.RecurrenceText,
                 Priority = parsed.Priority,

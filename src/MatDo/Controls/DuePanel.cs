@@ -11,7 +11,7 @@ using MatDo.Core.Infrastructure;
 namespace MatDo.Controls;
 
 /// <summary>
-/// The date of a task in one panel, like MatDo's <c>_DuePop</c>: presets (Heute, Morgen, Wochenende, Nächste Woche, Kein Datum), the day, the time and the
+/// The date of a task in one panel, like MatDo's <c>_DuePop</c>: presets (Heute, Morgen, Wochenende, Nächste Woche, Kein Datum), the day, the time, how long it takes and the
 /// repetition – the presets of the day (<see cref="Recurrence.Presets"/>) or a rule of one's own: every n days / weeks / months / years, weekdays, the day of
 /// the month, from the check-off, until a day. The summary above says it in words ("Morgen 09:30 · Jeden Montag").
 /// </summary>
@@ -23,6 +23,7 @@ internal sealed class DuePanel : UserControl
     private readonly TextBlock _summary = new() { FontWeight = FontWeight.Medium, TextWrapping = TextWrapping.Wrap };
     private readonly CalendarDatePicker _date = new() { Watermark = T("Kein Datum", "No date"), SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern, MinWidth = 160 };
     private readonly TextBox _time = new() { Watermark = T("Uhrzeit, z. B. 09:30", "Time, e.g. 09:30"), Width = 170 };
+    private readonly ComboBox _duration = new() { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox _repeat = new() { MinWidth = 260 };
     private readonly StackPanel _own = new() { Spacing = 8, IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
     private readonly NumericUpDown _every = new() { Minimum = 1, Maximum = 365, Value = 1, Increment = 1, FormatString = "0", Width = 120 };
@@ -38,6 +39,7 @@ internal sealed class DuePanel : UserControl
     {
         AutomationProperties.SetName(_date, T("Datum", "Date"));
         AutomationProperties.SetName(_time, T("Uhrzeit", "Time"));
+        AutomationProperties.SetName(_duration, T("Dauer", "Duration"));
         AutomationProperties.SetName(_repeat, T("Wiederholung", "Repeat"));
         AutomationProperties.SetName(_every, T("Alle", "Every"));
         AutomationProperties.SetName(_unit, T("Einheit", "Unit"));
@@ -74,6 +76,7 @@ internal sealed class DuePanel : UserControl
             }
         };
         _time.TextChanged += (_, _) => Changed();
+        _duration.SelectionChanged += (_, _) => Changed();
         _repeat.SelectionChanged += (_, _) =>
         {
             _own.IsVisible = _repeat.SelectedItem is ComboBoxItem { Tag: OwnRule };
@@ -96,12 +99,15 @@ internal sealed class DuePanel : UserControl
             {
                 _summary,
                 presets,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _date, _time } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _date, _time, _duration } },
                 _repeat,
                 _own,
             },
         };
     }
+
+    private (DateOnly?, TimeOnly?, string?) _loaded;
+    private TimeOnly? _plannedAt;
 
     public CalendarDatePicker DateBox => _date;
 
@@ -109,14 +115,30 @@ internal sealed class DuePanel : UserControl
 
     public ComboBox RepeatBox => _repeat;
 
+    public ComboBox DurationBox => _duration;
+
+    /// <summary>How long a task takes, as MatDo offers it (DuePopModel.Durations), in minutes.</summary>
+    internal static readonly int[] Durations = [5, 10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360, 480];
+
+    /// <summary>How long it takes (null: not said); it stands without a date too.</summary>
+    public int? Minutes => (_duration.SelectedItem as ComboBoxItem)?.Tag as int?;
+
     public string Summary => _summary.Text ?? "";
 
     /// <summary>The day chosen.</summary>
     public DateOnly? Date => _date.SelectedDate is { } date ? DateOnly.FromDateTime(date) : null;
 
-    public void Load(DateOnly? date, TimeOnly? time, string? rule)
+    /// <param name="plannedAt">The time of just this occurrence of a repeating task (it was moved in the timeline), or null.</param>
+    public void Load(DateOnly? date, TimeOnly? time, string? rule, int? minutes = null, TimeOnly? plannedAt = null)
     {
         _loading = true;
+        _loaded = (date, time, rule);
+        _plannedAt = plannedAt;
+        // those offered, and the one the task has (a text or the timeline may say any); a list that keeps none shows none
+        _duration.IsVisible = LibraryService.PlansDays;
+        _duration.ItemsSource = new List<ComboBoxItem> { new() { Content = T("Dauer offen", "No duration") } }
+            .Concat(Durations.Concat(minutes is { } own ? [own] : []).Distinct().Order().Select(length => new ComboBoxItem { Content = Dates.Duration(length), Tag = length })).ToList();
+        _duration.SelectedItem = ((IEnumerable<ComboBoxItem>)_duration.ItemsSource).First(item => item.Tag as int? == minutes);
         _date.SelectedDate = date?.ToDateTime(TimeOnly.MinValue);
         _time.Text = time is { } t ? Dates.Time(t) : "";
         _loading = false;
@@ -261,7 +283,12 @@ internal sealed class DuePanel : UserControl
         _weekdays.IsVisible = weekly;
         _monthPart.IsVisible = _unit.SelectedIndex == 2;
         var (date, time, rule, _, _) = Read();
-        var text = date is { } day ? Dates.Relative(day, time, AppClock.Today) : T("Kein Datum", "No date");
+        var text = date is null ? T("Kein Datum", "No date") : Dates.Relative(date.Value, time, Minutes, AppClock.Today);
+        if (Minutes is { } length && (date is null || time is null))
+        {
+            text += " · " + Dates.Duration(length);
+        }
+
         if (date is { } shown && Math.Abs(shown.DayNumber - AppClock.Today.DayNumber) > 2)
         {
             text += $" ({Dates.Short(shown)})";
@@ -270,6 +297,11 @@ internal sealed class DuePanel : UserControl
         if (rule is not null)
         {
             text += " · " + Recurrence.Describe(rule);
+        }
+
+        if (_plannedAt is { } once && (date, time, rule) == _loaded)
+        {
+            text += " · " + F("nur diesmal um {0}", "only this time at {0}", Dates.Time(once));
         }
 
         _summary.Text = text;

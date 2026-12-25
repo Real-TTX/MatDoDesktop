@@ -51,6 +51,9 @@ internal sealed class FakeMatDo : HttpMessageHandler
     /// <summary>A MatDo without attachments (<c>me</c> does not name the feature).</summary>
     public bool WithoutAttachments { get; set; }
 
+    /// <summary>A MatDo before the timeline: it keeps no length of a task (<c>me</c> does not name the feature <c>duration</c>).</summary>
+    public bool WithoutDurations { get; set; }
+
     /// <summary>The bytes of the attachments by their ids.</summary>
     public Dictionary<string, byte[]> Files { get; } = [];
 
@@ -178,7 +181,7 @@ internal sealed class FakeMatDo : HttpMessageHandler
             {
                 ("GET", ["me"]) => Answer(HttpStatusCode.OK, new { id = "1", name = "Anna", email = "anna@example.com", timeZone = "Europe/Berlin", language = "de",
                     today = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd"), keywords = new { project = new[] { "Projekt" }, label = new[] { "Label" }, priority = new[] { "Priorität" } },
-                    features = WithoutAttachments ? new[] { "quick", "parse", "teams", "comments", "events" } : new[] { "quick", "parse", "teams", "comments", "events", "attachments" } }),
+                    features = new[] { "quick", "parse", "teams", "comments", "events" }.Concat(WithoutAttachments ? [] : ["attachments"]).Concat(WithoutDurations ? [] : ["duration"]).ToArray() }),
                 ("GET", ["changes"]) => Changes(query["since"]),
                 ("POST", ["projects"]) => SaveProject(body!, null),
                 ("PATCH", ["projects", var id]) => Projects.ContainsKey(id) ? SaveProject(body!, id) : NotFound(),
@@ -421,7 +424,8 @@ internal sealed class FakeMatDo : HttpMessageHandler
             Content = parse.Title,
             ProjectId = project ?? (string?)body["projectId"] ?? Inbox,
             DueDate = parse.DueDate ?? (body["dueDate"] is { } due ? DateOnly.Parse((string)due!) : null),
-            DueTime = parse.DueTime,
+            DueTime = parse.DueTime ?? (parse.DueDate is null && body["dueDate"] is not null && body["dueTime"] is { } at ? TimeOnly.Parse((string)at!) : null),
+            DurationMinutes = parse.DurationMinutes,
             Recurrence = parse.Recurrence,
             RecurrenceText = parse.RecurrenceText,
             Priority = parse.Priority ?? 4,
@@ -445,6 +449,7 @@ internal sealed class FakeMatDo : HttpMessageHandler
             content = parse.Title,
             dueDate = parse.DueDate,
             dueTime = parse.DueTime?.ToString("HH:mm"),
+            durationMinutes = parse.DurationMinutes,
             recurrence = parse.Recurrence,
             recurrenceText = parse.RecurrenceText,
             priority = parse.Priority,

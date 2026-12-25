@@ -251,7 +251,9 @@ internal sealed class TaskCalendar : UserControl
             content.Children.Add(check);
         }
 
-        if (task.DueTime is { } time && !strip)
+        // a later date is at the task's own time, whatever this one was moved to
+        var due = occurrence ? task.DueTime : task.Time;
+        if (due is { } time && !strip)
         {
             content.Children.Add(new TextBlock { Text = time.ToString("HH:mm", CultureInfo.InvariantCulture), FontSize = MatTokens.Type.FsXs, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted"));
         }
@@ -270,7 +272,7 @@ internal sealed class TaskCalendar : UserControl
         };
         border.Use(Border.BackgroundProperty, task.Priority switch { 1 => "Mat.DangerBg", 2 => "Mat.WarningBg", 3 => "Mat.InfoBg", _ => "Mat.Surface2" });
         border.Use(Border.BorderBrushProperty, "Mat.Border");
-        var when = task.DueTime is { } at ? $"{at:HH\\:mm} " : "";
+        var when = due is { } at ? $"{at:HH\\:mm} " : "";
         AutomationProperties.SetName(border, occurrence ? when + F("{0} (Wiederholung)", "{0} (repeat)", task.Content) : when + task.Content);
         ToolTip.SetTip(border, task.Content);
         var chip = new Chip(task, date, occurrence, border);

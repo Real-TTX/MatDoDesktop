@@ -43,6 +43,7 @@ public static class SettingsService
             FirstStartDone = next.FirstStartDone,
             CurrentLibraryId = next.CurrentLibraryId,
             CalendarWeek = next.CalendarWeek,
+            TodayTimeline = next.TodayTimeline,
         });
     }
 

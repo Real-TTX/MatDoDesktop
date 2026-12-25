@@ -68,6 +68,8 @@ internal sealed record MatDoParse
     [System.Text.Json.Serialization.JsonConverter(typeof(ShortTimeConverter))]
     public TimeOnly? DueTime { get; init; }
 
+    public int? DurationMinutes { get; init; }
+
     public string? Recurrence { get; init; }
 
     public string? RecurrenceText { get; init; }

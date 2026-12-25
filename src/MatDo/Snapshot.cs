@@ -47,7 +47,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-today", "main-inbox", "main-upcoming", "main-project", "main-board", "main-board-drag", "main-board-drag-menu", "main-calendar", "main-calendar-week", "main-task", "main-task-comments", "main-task-attachments", "main-task-history", "main-quick-add", "main-filters",
+        "main-today", "main-day", "main-day-drag", "main-inbox", "main-upcoming", "main-project", "main-board", "main-board-drag", "main-board-drag-menu", "main-calendar", "main-calendar-week", "main-task", "main-task-comments", "main-task-attachments", "main-task-history", "main-quick-add", "main-filters",
         "main-label", "main-completed", "main-projects", "main-project-form", "main-labels", "main-label-form",
         "main-libraries", "main-library-form", "main-library-connection", "main-library-matdo", "quick-add-window",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
@@ -227,6 +227,43 @@ internal static class Snapshot
         Wait(AttachmentService.AddFilesAsync(quote, attachments));
     }
 
+    /// <summary>Heute as the timeline: a full day (its tasks are of these two pictures only), then a task without a time in the hand over a free hour.</summary>
+    private static void ShotDay(MainWindow window, Action<string, bool> shot)
+    {
+        var day = new List<TaskItem>();
+        void Add(string content, TimeOnly? time, int? minutes, int priority = 4)
+        {
+            var task = TaskService.New(new QuickAddDefaults(ProjectId: ProjectService.List().First(project => project.Name == T("Arbeit", "Work")).Id)) with { Content = content, DueDate = AppClock.Today, DueTime = time, DurationMinutes = minutes, Priority = priority };
+            day.Add(Wait(TaskService.SaveAsync(task, null)));
+        }
+
+        Add(T("Besprechung mit Jana", "Meeting with Jana"), new TimeOnly(9, 0), 60, 2);
+        Add(T("Post und Rechnungen", "Mail and invoices"), new TimeOnly(10, 0), 30);
+        Add(T("Mittag mit Paul", "Lunch with Paul"), new TimeOnly(12, 30), 45);
+        Add(T("Musterfliesen abholen", "Pick up the sample tiles"), new TimeOnly(15, 0), 60, 3);
+        Add(T("Lieferschein prüfen", "Check the delivery note"), null, 20);
+        window.TasksPage.SetTimeline(true);
+        shot("main-day", true);
+
+        var card = window.TasksPage.Day.CardOf(day[^1].Id)!;
+        var grab = card.TranslatePoint(new Point(70, 14), window)!.Value;
+        var free = window.TasksPage.Day.PointOf(new TimeOnly(11, 15), window)!.Value;
+        window.MouseDown(grab, Avalonia.Input.MouseButton.Left);
+        window.MouseMove(new Point(grab.X + 20, grab.Y + 12));
+        window.MouseMove(new Point(free.X + 120, free.Y + 12));
+        shot("main-day-drag", false);
+        window.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null);
+        window.MouseUp(free, Avalonia.Input.MouseButton.Left);
+        window.MouseMove(new Point(-40, -40));
+        foreach (var task in day)
+        {
+            Wait(TaskService.DeleteAsync(task));
+        }
+
+        window.TasksPage.SetTimeline(false);
+        Settle(window);
+    }
+
     private static void RenderMainWindow(string folder, string theme, SnapshotReport report)
     {
         var settings = SettingsService.Get();
@@ -243,6 +280,7 @@ internal static class Snapshot
 
         window.ShowToday();
         Shot("main-today", waitLonger: true);
+        ShotDay(window, Shot);
         window.ShowInbox();
         Shot("main-inbox");
         window.ShowUpcoming();

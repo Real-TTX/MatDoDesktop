@@ -240,7 +240,7 @@ public partial class App : Application
         {
             var id = task.Id;
             var project = ProjectService.Find(task.ProjectId) is { } found ? $" · {ProjectService.NameOf(found)}" : "";
-            _trayIcon?.ShowNotification(task.Content, F("Jetzt, {0:t}{1}", "Now, {0:t}{1}", task.DueTime, project), navigate: window => window.ShowTaskForm(id));
+            _trayIcon?.ShowNotification(task.Content, F("Jetzt, {0:t}{1}", "Now, {0:t}{1}", task.Time, project), navigate: window => window.ShowTaskForm(id));
         }
 
         return due;

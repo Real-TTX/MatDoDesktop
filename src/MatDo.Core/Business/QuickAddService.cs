@@ -7,9 +7,10 @@ namespace MatDo.Core.Business;
 
 /// <summary>
 /// Where the quick add stands (MatDo's <c>QuickAddContext</c>): the project and section of a project page, the day of Heute or a day of Demnächst, the
-/// label of a label page, the task of a task page. Defaults, not choices: what the text says wins.
+/// label of a label page, the task of a task page, a free time of the timeline (only while the text names no day of its own). Defaults, not choices: what the text says wins.
 /// </summary>
-public sealed record QuickAddDefaults(string? ProjectId = null, string? SectionId = null, DateOnly? DueDate = null, string? LabelId = null, string? ParentId = null);
+public sealed record QuickAddDefaults(string? ProjectId = null, string? SectionId = null, DateOnly? DueDate = null, string? LabelId = null, string? ParentId = null,
+    TimeOnly? DueTime = null);
 
 /// <summary>
 /// The quick add: one line of text read into a task by the parser (a copy of MatDo's, <see cref="QuickAddParser"/>) with the projects, labels, sections and
@@ -44,7 +45,8 @@ public static class QuickAddService
             Keywords = keywords,
             AllowNewProjects = false,
             AllowNewLabels = true,
-            Disabled = disabled ?? new HashSet<TokenKind>(),
+            // a MatDo that keeps no length would lose the words: they stay in the title
+            Disabled = LibraryService.PlansDays ? disabled ?? new HashSet<TokenKind>() : new HashSet<TokenKind>(disabled ?? new HashSet<TokenKind>()) { TokenKind.Duration },
         };
     }
 
@@ -58,6 +60,7 @@ public static class QuickAddService
             Content = parse.Title,
             DueDate = parse.DueDate,
             DueTime = parse.DueTime,
+            DurationMinutes = parse.DurationMinutes,
             Recurrence = parse.Recurrence,
             RecurrenceText = parse.RecurrenceText,
             Priority = parse.Priority,
@@ -94,7 +97,7 @@ public static class QuickAddService
 
         if (session.Source.IsServer)
         {
-            var request = new QuickAddRequest(text.Trim(), defaults?.ProjectId, defaults?.SectionId, defaults?.ParentId, defaults?.DueDate, defaults?.LabelId);
+            var request = new QuickAddRequest(text.Trim(), defaults?.ProjectId, defaults?.SectionId, defaults?.ParentId, defaults?.DueDate, defaults?.LabelId, defaults?.DueTime);
             var made = await TaskService.ChangeAsync(session, async () => await session.Source.QuickAddAsync(session.Index, request, cancellationToken), cancellationToken);
             if (made is not null && defaults?.LabelId is { } label && !made.Labels.Contains(label) && !made.Id.StartsWith("local-", StringComparison.Ordinal))
             {
@@ -147,7 +150,8 @@ public static class QuickAddService
             Description = parse.Description,
             Priority = parse.Priority ?? 4,
             DueDate = parse.DueDate ?? defaults?.DueDate,
-            DueTime = parse.DueTime,
+            DueTime = parse.DueTime ?? (parse.DueDate is null && defaults?.DueDate is not null ? defaults.DueTime : null),
+            DurationMinutes = parse.DurationMinutes,
             Recurrence = parse.Recurrence,
             RecurrenceText = parse.RecurrenceText,
             DeadlineDate = parse.Deadline,
@@ -177,8 +181,12 @@ public static class QuickAddService
 /// <summary>Dates, priorities and repetitions of tasks in words (German, as the UI).</summary>
 public static class TaskFormat
 {
-    /// <summary>"Heute", "Morgen", "Freitag", "12. Dez." – with the time: "Morgen 09:30".</summary>
-    public static string Due(TaskItem task, DateOnly today) => task.DueDate is { } due ? Dates.Relative(due, task.DueTime, today) : "";
+    /// <summary>"Heute", "Morgen", "Freitag", "12. Dez." – with the time: "Morgen 09:30", with the length: "Morgen 09:30–10:15", "Morgen · 45 Min.".</summary>
+    public static string Due(TaskItem task, DateOnly today) => Due(task.DueDate, task.Time, task.DurationMinutes, today);
+
+    public static string Due(DateOnly? date, TimeOnly? time, int? minutes, DateOnly today)
+        => date is not { } due ? minutes is { } alone ? Dates.Duration(alone) : ""
+            : Dates.Relative(due, time, minutes, today) + (time is null && minutes is { } length ? " · " + Dates.Duration(length) : "");
 
     /// <summary>The heading of a day of Demnächst: "Heute · Mi. 9. Dez.", "Morgen · Do. 10. Dez.", "Fr. 11. Dez.".</summary>
     public static string DayHeading(DateOnly date, DateOnly today) => (date.DayNumber - today.DayNumber) switch
@@ -200,6 +208,6 @@ public static class ReminderService
 {
     /// <summary>The open tasks of the open list whose date and time lie after <paramref name="from"/> and at or before <paramref name="to"/> (local time).</summary>
     public static IReadOnlyList<TaskItem> DueBetween(DateTime from, DateTime to)
-        => [.. TaskService.Open().Where(task => task.DueDate is { } date && task.DueTime is { } time && date.ToDateTime(time) is var at && at > from && at <= to)
-            .OrderBy(task => task.DueDate).ThenBy(task => task.DueTime)];
+        => [.. TaskService.Open().Where(task => task.DueDate is { } date && task.Time is { } time && date.ToDateTime(time) is var at && at > from && at <= to)
+            .OrderBy(task => task.DueDate).ThenBy(task => task.Time)];
 }

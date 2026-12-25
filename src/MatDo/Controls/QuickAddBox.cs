@@ -127,11 +127,17 @@ internal sealed class QuickAddBox : UserControl
 
         if (preview.DueDate is { } due)
         {
-            Add("calendar", Dates.Relative(due, preview.DueTime, today), "Mat.SuccessText");
+            Add("calendar", Dates.Relative(due, preview.DueTime, preview.DurationMinutes, today), "Mat.SuccessText");
         }
         else if (preview.DueTime is { } time)
         {
-            Add("clock", Dates.Time(time), "Mat.SuccessText");
+            Add("clock", Dates.Span(time, preview.DurationMinutes), "Mat.SuccessText");
+        }
+
+        // beside a time it stands in the span above
+        if (preview.DurationMinutes is { } minutes && preview.DueTime is null)
+        {
+            Add("clock", Dates.Duration(minutes), "Mat.SuccessText");
         }
 
         if (preview.Recurrence is { } rule)

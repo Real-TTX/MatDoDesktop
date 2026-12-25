@@ -33,6 +33,10 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
 
     public bool IsServer => false;
 
+    public bool PlansDays => true;
+
+    public string? PersonId => null;
+
     public string? ReadOnlyReason => _root is null ? T("Die Liste ist nicht erreichbar.", "The list cannot be reached.") : _readOnlyReason;
 
     private string RootOrThrow => _root ?? throw new StorageException(StorageErrorKind.Unreachable, T("Die Liste ist nicht erreichbar.", "The list cannot be reached."));

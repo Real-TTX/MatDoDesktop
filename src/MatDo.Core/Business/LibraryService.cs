@@ -75,6 +75,9 @@ public static class LibraryService
 
     public static Library? Current => _session?.Library;
 
+    /// <summary>The open list keeps how long a task takes (a MatDo before the timeline does not): its pages offer the length and the timeline of Heute.</summary>
+    public static bool PlansDays => Session?.Source.PlansDays ?? false;
+
     public static bool CanWrite => _session?.Source.CanWrite == true;
 
     /// <summary>The open list is a MatDo server (it parses, checks off and keeps the history itself).</summary>

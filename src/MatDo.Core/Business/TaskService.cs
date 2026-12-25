@@ -11,6 +11,9 @@ public sealed record TaskRow(TaskItem Task, int Depth, int Children, TaskProject
 /// <summary>A section of a project with its tasks (the first group of a project has no section).</summary>
 public sealed record TaskGroup(string Title, ProjectSection? Section, IReadOnlyList<TaskRow> Rows, DateOnly? Day = null);
 
+/// <summary>What <see cref="TaskService.PlanAsync"/> did: the task, whether only this occurrence was moved, whether a team task nobody had is the person's now.</summary>
+public sealed record PlannedTask(TaskItem Task, bool Once, bool Taken);
+
 /// <summary>One check-off as the history shows it.</summary>
 public sealed record CompletedEntry(TaskItem Task, TaskCompletion Completion, TaskProject? Project);
 
@@ -49,7 +52,7 @@ public static class TaskService
     {
         var today = AppClock.Today;
         return Rows(Open().Where(task => task.DueDate is { } due && due <= today)
-            .OrderBy(task => task.DueDate < today ? 0 : 1).ThenBy(task => task.DueDate).ThenBy(task => task.DueTime is null).ThenBy(task => task.DueTime)
+            .OrderBy(task => task.DueDate < today ? 0 : 1).ThenBy(task => task.DueDate).ThenBy(task => task.Time is null).ThenBy(task => task.Time)
             .ThenBy(task => task.Priority).ThenBy(task => task.SortOrder));
     }
 
@@ -75,7 +78,7 @@ public static class TaskService
         for (var day = 0; day < UpcomingDays; day++)
         {
             var date = today.AddDays(day);
-            var rows = Rows(open.Where(task => task.DueDate == date).OrderBy(task => task.DueTime is null).ThenBy(task => task.DueTime).ThenBy(task => task.Priority).ThenBy(task => task.SortOrder));
+            var rows = Rows(open.Where(task => task.DueDate == date).OrderBy(task => task.Time is null).ThenBy(task => task.Time).ThenBy(task => task.Priority).ThenBy(task => task.SortOrder));
             groups.Add(new TaskGroup(TaskFormat.DayHeading(date, today), null, rows, date));
         }
 
@@ -215,6 +218,7 @@ public static class TaskService
             SectionId = parent?.SectionId ?? defaults?.SectionId,
             ParentId = parent?.Id,
             DueDate = defaults?.DueDate,
+            DueTime = defaults?.DueDate is null ? null : defaults.DueTime,
             Labels = defaults?.LabelId is { } label ? [label] : [],
             Source = TaskSources.App,
         };
@@ -298,6 +302,31 @@ public static class TaskService
             ? fresh with { DueDate = null, DueTime = null, Recurrence = null, RecurrenceText = null }
             : fresh with { DueDate = day };
         return SaveAsync(changed, fresh, cancellationToken);
+    }
+
+    /// <summary>
+    /// A task dragged to a time of the timeline (null: out of it, no time) – the domain's <see cref="TaskRules.Plan"/>: a repeating task is moved only this once;
+    /// one of a team that nobody has becomes the task of the person who plans it, as on MatDo's page.
+    /// </summary>
+    public static async Task<PlannedTask> PlanAsync(TaskItem task, DateOnly day, TimeOnly? time, CancellationToken cancellationToken = default)
+    {
+        var session = LibraryService.RequireSession();
+        var fresh = Find(task.Id) ?? task;
+        var planned = TaskRules.Plan(fresh, day, time);
+        var taken = time is not null && fresh.AssigneeId is null && session.Source.PersonId is not null && ProjectService.Find(fresh.ProjectId)?.TeamId is not null;
+        if (taken)
+        {
+            planned = planned with { AssigneeId = session.Source.PersonId, AssigneeName = Author(session) };
+        }
+
+        return new PlannedTask(await SaveAsync(planned, fresh, cancellationToken), planned.IsRepeating && planned.PlannedAt is not null, taken);
+    }
+
+    /// <summary>How long a task takes (null: not said).</summary>
+    public static Task<TaskItem> SetDurationAsync(TaskItem task, int? minutes, CancellationToken cancellationToken = default)
+    {
+        var fresh = Find(task.Id) ?? task;
+        return SaveAsync(fresh with { DurationMinutes = minutes }, fresh, cancellationToken);
     }
 
     /// <summary>
@@ -423,6 +452,13 @@ public static class TaskService
             throw new BusinessException(T("Die Beschreibung ist zu lang (höchstens 10000 Zeichen).", "The description is too long (at most 10000 characters)."), nameof(TaskItem.Description));
         }
 
+        // the time of just this occurrence ends with another date, time or repetition
+        var plannedAt = task.IsRepeating ? task.PlannedAt : null;
+        if (original is not null && plannedAt == original.PlannedAt && (task.DueDate, task.DueTime, task.Recurrence) != (original.DueDate, original.DueTime, original.Recurrence))
+        {
+            plannedAt = null;
+        }
+
         var labels = task.Labels.Where(id => LabelService.Find(id) is not null).Distinct(StringComparer.Ordinal).ToList();
         return task with
         {
@@ -430,6 +466,8 @@ public static class TaskService
             Description = string.IsNullOrWhiteSpace(task.Description) ? null : task.Description.Trim(),
             Recurrence = string.IsNullOrWhiteSpace(task.Recurrence) ? null : Recurrence.Parse(task.Recurrence)!.ToString(),
             RecurrenceText = string.IsNullOrWhiteSpace(task.Recurrence) ? null : task.RecurrenceText,
+            DurationMinutes = TaskRules.Duration(task.DurationMinutes),
+            PlannedAt = plannedAt,
             Labels = labels,
             AssigneeId = project.TeamId is null ? null : task.AssigneeId,
             AssigneeName = project.TeamId is null ? null : task.AssigneeName,
@@ -459,7 +497,8 @@ public static class TaskService
         {
             "content" => "Name",
             "description" => "Beschreibung",
-            "dueDate" or "dueTime" => "Datum",
+            "dueDate" or "dueTime" or "plannedAt" => "Datum",
+            "durationMinutes" => "Dauer",
             "recurrence" or "recurrenceText" => "Wiederholung",
             "deadlineDate" => "Frist",
             "priority" => "Priorität",
@@ -480,7 +519,7 @@ public static class TaskService
         ["Angelegt"] = "Created", ["Gespeichert"] = "Saved", ["Ansicht"] = "View", ["Erledigt"] = "Completed", ["Wieder geöffnet"] = "Reopened",
         ["Eingang angelegt"] = "Inbox created", ["In den Eingang übernommen"] = "Moved into the inbox", ["Mit der übergeordneten Aufgabe verschoben"] = "Moved with the parent task",
         ["Kommentar hinzugefügt"] = "Comment added", ["Kommentar gelöscht"] = "Comment deleted", ["Anhang hinzugefügt"] = "Attachment added", ["Anhang entfernt"] = "Attachment removed",
-        ["Name"] = "Name", ["Beschreibung"] = "Description", ["Datum"] = "Date", ["Wiederholung"] = "Repeat", ["Frist"] = "Deadline", ["Priorität"] = "Priority",
+        ["Name"] = "Name", ["Beschreibung"] = "Description", ["Datum"] = "Date", ["Dauer"] = "Duration", ["Wiederholung"] = "Repeat", ["Frist"] = "Deadline", ["Priorität"] = "Priority",
         ["Labels"] = "Labels", ["Projekt"] = "Project", ["Abschnitt"] = "Section", ["Übergeordnete Aufgabe"] = "Parent task", ["Reihenfolge"] = "Order",
         ["Zuständig"] = "Assignee", ["Schlüsselwörter"] = "Keywords",
     };
