@@ -47,7 +47,7 @@ shows the list for it. Whether the calendar shows a month or a week is a choice 
   "projectId": "4f1c…", "sectionId": null, "parentId": null,
   "content": "Angebot schreiben", "description": null,
   "priority": 1,
-  "dueDate": "2026-12-11", "dueTime": "09:30",
+  "dueDate": "2026-12-11", "dueTime": "09:30", "durationMinutes": 45, "plannedAt": null,
   "recurrence": null, "recurrenceText": null,
   "deadlineDate": null,
   "labels": ["…label id…"],
@@ -63,6 +63,9 @@ shows the list for it. Whether the calendar shows a month or a week is a choice 
 - `priority` 1 (highest) … 4 (none), as MatDo.
 - `recurrence` is MatDo's rule (`d:1`, `wd`, `w:1:1,4`, `m:1:L`, `y:1`, options `;c` from the check-off, `;u=2027-06-30` end – grammar in MatDo's
   `Services/Recurrence.cs`), `recurrenceText` the words it was read from or MatDo's name of it.
+- `durationMinutes` (MatDo.Domain 1.4.0): how long the task takes, 1 … 1440, also without a date or time; `null` = not said.
+- `plannedAt` (1.4.0): `2026-12-11T14:00`, the time a repeating task was moved to for just this occurrence (dragged in the timeline of Heute). It counts only while its
+  day is `dueDate`; its own `dueTime` stays, so the next occurrence is at the usual time. Another date, time or rule ends it; a task without `recurrence` has none.
 - Checking off: a task without `recurrence` gets `isCompleted: true` and `completedAt`; a repeating task stays open and moves `dueDate` (and
   `deadlineDate` by the same number of days) to `Recurrence.NextDue`, opens its sub-tasks again, and past the end date it is completed. Every
   check-off adds a `completions` entry (newest first, at most 100 kept). Reopen takes back the newest one.

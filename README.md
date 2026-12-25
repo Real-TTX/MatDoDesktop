@@ -14,12 +14,16 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
 ## Was MatDo kann
 
 - **Schnelleingabe** oben auf jeder Seite und **von überall** (Tastenkürzel, Standard Strg+Alt+A, und im Infobereich): Der Parser von
-  MatDo liest Deutsch und Englisch – Datum, Uhrzeit, Wiederholung („jeden Montag“, „alle 2 Wochen bis 31.12.“, „ab Erledigung“),
+  MatDo liest Deutsch und Englisch – Datum, Uhrzeit, Dauer („9–10:30“, „30 Min.“), Wiederholung („jeden Montag“, „alle 2 Wochen bis 31.12.“, „ab Erledigung“),
   `#Projekt`, `/Abschnitt`, `@label`, `p1`–`p4`, `{Frist}` und deine **Schlüsselwörter** („Projekt EIMER Angebot schreiben“). Was er
   erkennt, ist im Text markiert und steht als Chips darunter; die Seite gibt nur Vorgaben (das Projekt, der Tag), der Text gewinnt.
 - **Ansichten wie MatDo**: Eingang, **Heute** mit den überfälligen, **Demnächst** (die nächsten 14 Tage), **Projekte** mit Abschnitten
   und **Unteraufgaben** als Baum (einklappbar), **Filter & Labels** (Suche, Priorität, Fälligkeit, Projekt, Erledigte, Labels),
   **Erledigt** (jedes Abhaken eine Zeile, zurücknehmbar).
+- **Heute als Zeitleiste** – oben auf der Seite umgeschaltet: links, was noch keine Uhrzeit hat, rechts der Tag, jede Aufgabe so hoch, wie sie
+  dauert. In den Tag ziehen gibt einer Aufgabe ihre Uhrzeit, zurückziehen nimmt sie wieder, die untere Kante ändert die Dauer (oder Alt+↑/↓,
+  Alt+Umschalt+↑/↓, Alt+←/→); ein Klick auf freie Zeit legt dort eine Aufgabe an. Eine wiederkehrende Aufgabe verschiebt sich nur dieses eine Mal,
+  eine freie Aufgabe eines Teams wird dabei deine.
 - **Ein Projekt als Liste, Kanban oder Kalender** – oben auf der Projektseite umgeschaltet und mit dem Projekt gemerkt (also auf jedem Gerät
   gleich, auch in MatDo und auf dem iPhone). **Kanban**: eine Spalte je Abschnitt plus „Ohne Abschnitt“, Karten mit Datum, Priorität und Labels;
   ziehen (oder Alt+←/→, Alt+↑/↓) verschiebt in einen anderen Abschnitt oder an eine andere Stelle; neue Aufgabe direkt in der Spalte, neue
@@ -30,7 +34,7 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
   und Projekt; ziehen zum Umsortieren (oder Alt+↑/↓); Kontextmenü: Heute, Morgen, Nächste Woche, Kein Datum, Priorität, Verschieben,
   Löschen; Doppelklick oder Enter öffnet die Aufgabe.
 - **Die Seite einer Aufgabe**: Titel, Beschreibung, das **Datumsfeld wie in MatDo** (Heute, Morgen, Wochenende, Nächste Woche, Tag,
-  Uhrzeit, Wiederholung aus Vorgaben oder als eigene Regel: alle n Tage/Wochen/Monate/Jahre, Wochentage, Tag im Monat, ab Erledigung,
+  Uhrzeit, Dauer, Wiederholung aus Vorgaben oder als eigene Regel: alle n Tage/Wochen/Monate/Jahre, Wochentage, Tag im Monat, ab Erledigung,
   bis), Frist, Priorität, Labels, Projekt, Abschnitt, übergeordnete Aufgabe, in Team-Projekten von MatDo die zuständige Person;
   Unteraufgaben, Kommentare, **Anhänge** (Datei wählen, auf die Seite ziehen oder mit Strg+V einfügen; öffnen, speichern, entfernen –
   in Ordner- und NAS-Listen, höchstens 25 MB je Datei, keine Programme: [docs/ATTACHMENTS.md](docs/ATTACHMENTS.md)), Verlauf.
@@ -48,6 +52,7 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
 | | |
 |---|---|
 | ![Projekt](docs/images/main-project-light.png) | ![Aufgabe](docs/images/main-task-light.png) |
+| ![Heute als Zeitleiste](docs/images/main-day-light.png) | ![Eine Aufgabe in den Tag ziehen, dunkel](docs/images/main-day-drag-dark.png) |
 | ![Projekt als Kanban](docs/images/main-board-light.png) | ![Projekt als Kalender](docs/images/main-calendar-light.png) |
 | ![Kanban, dunkel](docs/images/main-board-dark.png) | ![Kalenderwoche, dunkel](docs/images/main-calendar-week-dark.png) |
 | ![Schnelleingabe](docs/images/main-quick-add-light.png) | ![Demnächst](docs/images/main-upcoming-light.png) |

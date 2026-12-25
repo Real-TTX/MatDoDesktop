@@ -25,7 +25,7 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
 - `dotnet test MatDo.slnx`:
   - `tests/MatDo.Tests` (no UI): the format (`FormatTests`: paths and safe names, unknown
     fields kept, check-off rules incl. repeating tasks / end date / sub-tasks / deadline shift / 100 completions, merge per field), folder lists
-    (`ProjectViewTests`: the field view, the board's moves with sub-tasks and order, the calendar and a task moved onto a day; `LibraryTests`: readable files, moves with name/project/completion, sub-tasks along, trash, two computers (a change shows on the other; different
+    (`DayTimelineTests`: the length, a task planned at a time, a repeating one only once, a free team task taken; `ProjectViewTests`: the field view, the board's moves with sub-tasks and order, the calendar and a task moved onto a day; `LibraryTests`: readable files, moves with name/project/completion, sub-tasks along, trash, two computers (a change shows on the other; different
     fields of one task both kept, also right after the other one renamed it), the quick add with keywords and page defaults, views, projects/sections/labels, a second inbox adopted, read only
     for a higher formatVersion (list and record), files written by hand, the index as cache, the sample list), MatDo against `FakeMatDo`
     (`MatDoTests`: sign-in in the browser, feed full/incremental/deleted/full again, members of a team project, PATCH with only the changed fields,
@@ -35,7 +35,7 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     newer one: offline, signed out and in again, without a base, a deletion against a change, a save right after the file moved, a file in use, a folder emptied,
     away or an older copy of itself, a MatCloud whose data was deleted or that got an older backup back – `FakeCloud.ChangeElsewhere`, `DeleteElsewhere`, `DeleteData`, `Backup`/`Restore`), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, the MatCloud list takes none; `MatDoAttachmentTests` against `FakeMatDo`: up, cached download, only one's own removed, nothing queued offline, an older MatDo takes none), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
-  - `tests/MatDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
+  - `tests/MatDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), Heute as the timeline (drags, the lower edge, keys, free time), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
     and checked off, sub-tasks fold, reorder, projects and labels made in their forms, filter and Erledigt, the quick add window, reminders, a
     read-only list, every page light/dark, About, no colour of its own; every test ends with no exception a handler threw on the dispatcher),
     `AttachmentTests` (the tab Anhänge: chosen, dropped through the headless window, pasted, a program refused, opened, saved, removed after the question, the history names the files; a file another computer added shows),
@@ -96,6 +96,7 @@ src/MatDo            the app (Avalonia): App (start, single instance, setup, tra
                       Anhänge (Controls/AttachmentPanel; files dropped on the page or pasted with Strg+V), Verlauf), FiltersPage + CompletedPage, ProjectsPage + ProjectForm, LabelsPage + LabelForm, LibrariesPage + LibraryForm (MatDo:
                       „Im Browser anmelden“, „In MatDo öffnen“), SettingsPage (Allgemein, Aufgaben (reminders, shortcut, keywords), MatCloud, Updates,
                       Erweitert), AboutPage), Controls/ (TaskSidebar, TaskList (rows, fold, drag, context menu), TaskBoard (Kanban: columns = sections, cards dragged or Alt+arrows), TaskDrag (a task in the hand: the card that follows the pointer, the line of its place, drops onto the menu – TaskDrops),
+                      TaskDay (the timeline of Heute: what has no time at the left, the day at the right, drag or Alt+arrows, the lower edge = how long),
                       TaskCalendar (month/week, drag or Alt+arrows onto a day, the strip without a date), TaskMenu (+ QuickAddFlyouts: the quick add of
                       a column or a day), TaskCells (check circle, chips),
                       QuickAddBox (marks over the text, chips), DuePanel (date, time, repeat presets and own rule), ColorChoice, PageFrame, PageActions,
@@ -166,6 +167,14 @@ docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, image
   `ScheduleOnAsync` (keeps time and rule = this date only; `SetDueAsync` of the menus still snaps a repeating task to its rule's next day). Month
   or week: `AppSettings.CalendarWeek` of this computer. A drag goes only to what is on the screen (no scrolling while dragging): the menu's „Kein
   Datum“ and Alt+arrows reach the rest.
+- **How long a task takes and the timeline of Heute** (25.12.2026, MatDo.Domain 1.4): `TaskItem.DurationMinutes` (1–1440, also without a date) and `PlannedAt` (the
+  time of just this occurrence of a repeating task, valid only on its date). **Read `task.Time`, never `DueTime`, for where a task stands now** (rows, order, calendar,
+  reminders; `DueTime` is the task's own time: the form, later occurrences); `TaskService.Check` ends `PlannedAt` with every other date, time or rule.
+  `TaskService.PlanAsync(task, day, time)` is every move in the timeline (`TaskRules.Plan`; a team task of a MatDo list that nobody has gets `ITaskSource.PersonId` as
+  its assignee), `SetDurationAsync` the lower edge. `TaskDay` draws `DayPlan.Layout` (the domain's: hours with tasks higher than free ones, columns, free time) and
+  drags with `TaskDrag`; the choice Liste | Zeitleiste is `AppSettings.TodayTimeline` of this computer (a new remembered field also goes into
+  `SettingsService.Remember`). A MatDo server without the feature `duration` in `me` (`LibraryService.PlansDays` false) is offered neither length nor timeline, and
+  the quick add leaves "30 Min." in the title.
 - **Dragging** (11.12.2026): every drag goes through `TaskDrag` – a card of the task (straight, with a shadow of `Mat.Overlay`) follows the pointer in the
   window's overlay layer and names the target (→ Planung, → Morgen, → Arbeit), the source stays faded, a line shows the place where an order counts,
   Esc puts it back. Over the menu a task goes onto Eingang or a project (`MoveToProjectAsync`, sub-tasks along) or Heute (`ScheduleOnAsync`);

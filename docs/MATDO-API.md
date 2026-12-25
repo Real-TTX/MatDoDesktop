@@ -33,15 +33,15 @@ object **400** `invalid_body`. Ids may be sent as strings or numbers; field name
 
 | Call | Answer |
 |---|---|
-| `GET me` | `{ "id", "name", "email", "timeZone", "language", "today": "2026-12-09", "keywords": { … as Settings }, "features": ["quick", "parse", "teams", "comments", "events", "attachments"], "limits": { "attachmentBytes", "attachmentsPerTask", "attachmentBytesPerPerson" } }` (a MatDo without `attachments` takes none: the tab says so) |
+| `GET me` | `{ "id", "name", "email", "timeZone", "language", "today": "2026-12-09", "keywords": { … as Settings }, "features": ["quick", "parse", "teams", "comments", "events", "attachments", "duration"], "limits": { "attachmentBytes", "attachmentsPerTask", "attachmentBytesPerPerson" } }` (a MatDo without `attachments` takes none: the tab says so; one without `duration` keeps neither `durationMinutes` nor `plannedAt`: no length and no timeline are offered) |
 | `GET changes?since=<cursor>` | the changes after the cursor – see below |
 | `GET tasks/completed?before=<moment>&limit=100` | completed tasks older than what `changes` carries, newest first |
 | `POST projects` `{ Project }` · `PATCH projects/{id}` · `DELETE projects/{id}` | a project (201 when made; `sections` in the body of `POST` are made with it, as names or `{ name, sortOrder }`; `teamId` is read only; `view` – `list`, `board`, `calendar` – may be changed by everyone who sees the project, a `PATCH` with only `view` is never 403); `DELETE` with its tasks (soft delete as in MatDo) → 204; the inbox cannot be renamed, moved, archived or deleted (`409 inbox`) |
 | `POST projects/{id}/sections` `{ name }` · `PATCH sections/{id}` · `DELETE sections/{id}` | sections (their tasks keep the project, lose the section) → the project |
 | `POST labels` · `PATCH labels/{id}` · `DELETE labels/{id}` | labels (201 when made, 204 for `DELETE`; one word: spaces become `-`; a name the person has already is 422 `name`) |
 | `POST tasks` `{ Task, "clientId": "<uuid>" }` | a task from fields → 201 the task. The same `clientId` of the same person again gives the same task (200; offline queues retry); 404 when that task was deleted meanwhile |
-| `POST tasks/quick` `{ "text", "projectId"?, "sectionId"?, "parentId"?, "dueDate"?, "clientId"? }` | the quick add of the server (its parser, the person's keywords; defaults lose against the text, as in MatDo's dialog) → 201 the task; `clientId` as for `POST tasks` |
-| `POST parse` `{ "text" }` | what the parser reads, for live marks: `{ "content", "dueDate", "dueTime", "recurrence", "recurrenceText", "priority", "projectId", "projectName", "sectionId", "sectionName", "labels": [names], "deadlineDate", "description", "marks": [ { "start", "length", "kind" } ] }` |
+| `POST tasks/quick` `{ "text", "projectId"?, "sectionId"?, "parentId"?, "dueDate"?, "dueTime"?, "clientId"? }` | the quick add of the server (its parser, the person's keywords; defaults lose against the text, as in MatDo's dialog; `dueTime` – a free time of the timeline – counts with `dueDate` and only while the text names no day of its own) → 201 the task; `clientId` as for `POST tasks` |
+| `POST parse` `{ "text" }` | what the parser reads, for live marks: `{ "content", "dueDate", "dueTime", "durationMinutes", "recurrence", "recurrenceText", "priority", "projectId", "projectName", "sectionId", "sectionName", "labels": [names], "deadlineDate", "description", "marks": [ { "start", "length", "kind" } ] }` |
 | `PATCH tasks/{id}` | changes only the fields in the body (`null` clears); `labels` = the full list of label ids; `labelNames` = names (new ones made when the person lets MatDo make labels; alone they are the full list, with `labels` they add to it); only the person's own labels are named and set (those other team members put on a shared task stay); `projectId`/`sectionId`/`parentId` move (sub-tasks along) → the task |
 | `POST tasks/{id}/complete` · `POST tasks/{id}/reopen` | through `TaskService.CompleteAsync`/`ReopenAsync` (history, repetition, rotation, sub-tasks) → the task as it is now (a repeating one with its next date) |
 | `DELETE tasks/{id}` | with its sub-tasks → 204 |
@@ -54,7 +54,7 @@ object **400** `invalid_body`. Ids may be sent as strings or numbers; field name
 Every change through this API goes the way of MatDo's pages (the same services, `LiveService.TasksChangedAsync`, the stamp), so an open MatDo window
 shows it at once; the source of a task made here is `App` (desktop) or `Mobile` (the iPhone app, client `matdo-ios`; `matdo-ios`, its name before, counts too).
 
-`marks` of `parse`: `kind` is `date`, `time`, `recurrence`, `project`, `section`, `label`, `priority`, `deadline` or `description`; positions count UTF-16 units.
+`marks` of `parse`: `kind` is `date`, `time`, `duration`, `recurrence`, `project`, `section`, `label`, `priority`, `deadline` or `description`; positions count UTF-16 units.
 
 ## The change feed
 
