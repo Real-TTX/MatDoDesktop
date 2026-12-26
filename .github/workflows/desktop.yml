@@ -41,8 +41,10 @@ on:
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
+# Every job reads only: a package or a test of a build must not be able to replace what installed versions update themselves from (the channel has no
+# signature of its own). The job that publishes, which runs no code of the solution, gets the right to write.
 permissions:
-  contents: write
+  contents: read
   packages: read   # the domain package MatDo.Domain from GitHub Packages (nuget.config)
 
 # One run per branch at a time: two quick pushes must not upload to the same release channel at once (queued, not cancelled).
@@ -54,8 +56,6 @@ env:
   DOTNET_VERSION: '10.0.x'
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  # nuget.config reads it for GitHub Packages (MatDo.Domain of Real-TTX/MatDo, a public package: this repository's token may read it)
-  NUGET_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   version:
@@ -68,6 +68,8 @@ jobs:
       props: ${{ steps.ver.outputs.props }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # One version for every platform of this run (the jobs may run across midnight).
       - name: Determine version metadata
@@ -103,12 +105,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         run: dotnet restore MatDo.slnx
 
       - name: Build
@@ -121,6 +127,8 @@ jobs:
         run: dotnet test MatDo.slnx -c Release --no-build --logger GitHubActions --blame-hang-timeout 10m
 
       - name: Publish (win-x64, self-contained single file)
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         run: dotnet publish src/MatDo/MatDo.csproj -c Release -r win-x64 -o publish ${{ needs.version.outputs.props }}
 
       # The published program is trimmed: it checks itself (SelfTest.cs) – JSON, SQLite, the list format, the parser, MatDo's API,
@@ -155,12 +163,16 @@ jobs:
     runs-on: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || fromJSON('["self-hosted","macOS","ARM64","mac-mini"]') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         run: dotnet restore MatDo.slnx
 
       - name: Build
@@ -173,6 +185,8 @@ jobs:
 
       # Per architecture: the app, MatDo.app with dmg and zip (scripts/package-macos.sh).
       - name: Publish and package (arm64 and x64)
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -191,10 +205,13 @@ jobs:
   publish:
     needs: [version, windows, macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the releases of the update channels
     steps:
       # installer.json: the install options (SETUP-08) go into the manifest as "installer" (MatLauncher, ThixInstall)
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           path: source
           sparse-checkout: src/MatDo.Core/installer.json
           sparse-checkout-cone-mode: false
