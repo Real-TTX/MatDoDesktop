@@ -272,6 +272,10 @@ internal static class CloudListMove
             .GroupBy(entry => $"{entry.Kind}/{entry.Old}", StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Id, StringComparer.Ordinal);
 
+        /// <summary>The tasks MatCloud moved (every other one was made in MatDo), and those deleted here that stay.</summary>
+        private readonly HashSet<string> _movedTasks = [.. legacy.Where(entry => entry.Kind == "task").Select(entry => entry.Id)];
+        private readonly HashSet<string> _keptTasks = [];
+
         private readonly Guid _listId = list.Id;
         private readonly string _progressFile = Path.Combine(AppPaths.LibraryDirectory(list.Id), ProgressFileName);
         private Progress _progress = new();
@@ -305,6 +309,8 @@ internal static class CloudListMove
                 await TaskAsync(record, cancellationToken);
             }
 
+            // known before the first of them goes: a delete takes along everything below
+            _keptTasks.UnionWith(tasks.Where(record => record.Local is null && Moved("task", record.Id) is { } id && IsKeptThere(record, id)).Select(record => Moved("task", record.Id)!));
             foreach (var (records, kind, path) in new[] { (tasks, "task", "tasks"), (labels, "label", "labels"), (projects, "project", "projects") })
             {
                 foreach (var record in records.Where(record => record.Local is null))
@@ -602,9 +608,11 @@ internal static class CloudListMove
         {
             return record.Base is { } json && record.Collection switch
             {
-                CloudRecordMirror.Projects => IsKept(LibraryFiles.FromJson<TaskProject>(json), _feed.Projects.FirstOrDefault(project => project.Id == id)),
+                CloudRecordMirror.Projects => IsKept(LibraryFiles.FromJson<TaskProject>(json), _feed.Projects.FirstOrDefault(project => project.Id == id))
+                    || HoldsNewer(record, task => task.ProjectId == id),
                 CloudRecordMirror.Labels => IsKept(LibraryFiles.FromJson<TaskLabel>(json), _feed.Labels.FirstOrDefault(label => label.Id == id)),
-                CloudRecordMirror.Tasks => IsKept(LibraryFiles.FromJson<TaskItem>(json), _feed.Tasks.FirstOrDefault(task => task.Id == id)),
+                CloudRecordMirror.Tasks => IsKept(LibraryFiles.FromJson<TaskItem>(json), _feed.Tasks.FirstOrDefault(task => task.Id == id))
+                    || HoldsNewer(record, task => IsBelow(task, id)),
                 _ => false,
             };
 
@@ -612,6 +620,27 @@ internal static class CloudListMove
                 where T : class, ITaskRecord => before is not null && IsNewerThere(record, there)
                     && (ChangedThere(before, there!, isInbox: false).Any(name => name != "sortOrder")
                         || (before is TaskItem task && there is TaskItem now && (task.IsCompleted != now.IsCompleted || now.Comments.Count > task.Comments.Count)));
+        }
+
+        /// <summary>MatDo deletes along what is in a project or below a task: something made there after the deletion here, or kept there, keeps it.</summary>
+        private bool HoldsNewer(CloudRecordMirror.UnsentRecord record, Func<TaskItem, bool> isInside)
+            => _feed.Tasks.Any(task => isInside(task) && (_keptTasks.Contains(task.Id)
+                || (!_movedTasks.Contains(task.Id) && (record.At is not { } at || task.CreatedAt > at))));
+
+        private bool IsBelow(TaskItem task, string id)
+        {
+            var above = task.ParentId;
+            for (var step = 0; above is not null && step < 20; step++)
+            {
+                if (above == id)
+                {
+                    return true;
+                }
+
+                above = _feed.Tasks.FirstOrDefault(other => other.Id == above)?.ParentId;
+            }
+
+            return false;
         }
 
         /// <summary>The fields in which MatDo's version is not the base any more (the base with MatDo's ids).</summary>

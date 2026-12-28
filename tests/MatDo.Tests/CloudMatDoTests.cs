@@ -238,9 +238,11 @@ public sealed class CloudMatDoTests : IDisposable
         var geloescht = await TestData.TaskAsync("Rechnung");
         var weg = await TestData.TaskAsync("Notiz");
         var abgehakt = await TestData.TaskAsync("Gießen");
+        var umzug = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Umzug" }, null);
         await CloudSyncService.SyncOnceAsync();
 
-        // Anna's computer is offline: a new title and priority, two deletions, a check-off
+        // Anna's computer is offline: a new title and priority, three deletions, a check-off
+        await ProjectService.DeleteAsync(umzug);
         var mine = TaskService.Find(titel.Id)!;
         await TaskService.SaveAsync(mine with { Content = "Angebot (alt)", Priority = 1 }, mine);
         await TaskService.DeleteAsync(TaskService.Find(geloescht.Id)!);
@@ -252,7 +254,8 @@ public sealed class CloudMatDoTests : IDisposable
         await ConnectAsync("ben-pc", "Ben-Laptop");
         await CloudSyncService.SyncOnceAsync();
         Assert.True(_cloud.IsImported);
-        string Id(string old) => _cloud.LegacyIds.Single(entry => entry.Kind == "task" && entry.Old == old).Id;
+        string Id(string old, string kind = "task") => _cloud.LegacyIds.Single(entry => entry.Kind == kind && entry.Old == old).Id;
+        matDo.AddElsewhere("Kartons", Id(umzug.Id, "project"));
         matDo.ChangeElsewhere(Id(titel.Id), task => task with { Content = "Angebot Becker" });
         matDo.ChangeElsewhere(Id(geloescht.Id), task => task with { Description = "noch offen" });
         matDo.ChangeElsewhere(Id(abgehakt.Id), task => task with { IsCompleted = true });
@@ -266,6 +269,8 @@ public sealed class CloudMatDoTests : IDisposable
         Assert.Equal(1, matDo.Tasks[Id(titel.Id)].Priority);               // what only Anna changed arrives
         Assert.Equal("noch offen", matDo.Tasks[Id(geloescht.Id)].Description);
         Assert.False(matDo.Tasks.ContainsKey(Id(weg.Id)));
+        Assert.Contains(matDo.Projects.Values, project => project.Name == "Umzug"); // a task was put into it after it was deleted here
+        Assert.Contains(matDo.Tasks.Values, task => task.Content == "Kartons");
         Assert.DoesNotContain($"POST tasks/{Id(abgehakt.Id)}/complete", matDo.Requests);
     }
 

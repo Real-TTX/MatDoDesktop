@@ -79,6 +79,7 @@ public sealed class ProjectViewTests : IDisposable
     public async Task The_calendar_shows_the_tasks_on_their_days_and_a_task_moved_keeps_its_time_and_repetition()
     {
         await _data.OpenNewAsync();
+        AppClock.Pin(new DateTimeOffset(2026, 12, 9, 8, 15, 0, TimeSpan.FromHours(1))); // a week later is in the same month
         var today = AppClock.Today;
         var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus" }, null);
         var rasen = await TaskService.SaveAsync(TaskService.New() with { Content = "Rasen", ProjectId = haus.Id, DueDate = today, DueTime = new TimeOnly(17, 0), Recurrence = "w:1", RecurrenceText = "jede Woche" }, null);

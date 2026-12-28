@@ -188,6 +188,7 @@ public sealed class WindowTests : IDisposable
     public async Task A_project_is_shown_as_a_board_or_a_calendar_and_moving_a_card_or_a_task_changes_its_section_or_day()
     {
         await _data.OpenEmptyAsync();
+        AppClock.Pin(new DateTimeOffset(2026, 12, 9, 8, 15, 0, TimeSpan.FromHours(1))); // a week later is in the same month
         var today = AppClock.Today;
         var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus" }, null);
         haus = await ProjectService.AddSectionAsync(haus, "Planung");
