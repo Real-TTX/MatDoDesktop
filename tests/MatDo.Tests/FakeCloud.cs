@@ -40,7 +40,7 @@ internal sealed class FakeCloud : HttpMessageHandler
     /// The cloud has MatDo's module (MatDesign docs/PRODUCT-MODULES.md): MatDo's app API under <c>/api/v1/do</c> with the device tokens of this cloud (the
     /// protocol header on every request); the first such request of the account moves its items of <c>projects</c>, <c>labels</c>, <c>tasks</c> and
     /// <c>settings</c> into MatDo (<see cref="LegacyIds"/> keeps their old keys), and pushes into those collections answer 403 from then on.
-    /// Without it every <c>/api/v1/do</c> call answers 404 (an older MatCloud).
+    /// Without it every <c>/api/v1/do</c> call answers <see cref="ModuleUnknown"/> (an older MatCloud).
     /// </summary>
     public FakeMatDo? MatDo { get; set; }
 
@@ -372,6 +372,9 @@ internal sealed class FakeCloud : HttpMessageHandler
         }
     }
 
+    /// <summary>What a MatCloud without the module answers: 401 as the real one before the module (0.1.237, whatever the token), or 404.</summary>
+    public HttpStatusCode ModuleUnknown { get; set; } = HttpStatusCode.Unauthorized;
+
     private const string ModuleBase = "/api/v1/do/";
 
     /// <summary>MatDo's module: 404 without it; the import at the first request; <c>legacy-ids</c> here, every other call MatDo's.</summary>
@@ -384,7 +387,7 @@ internal sealed class FakeCloud : HttpMessageHandler
 
         if (MatDo is not { } matDo)
         {
-            return Json(HttpStatusCode.NotFound, new ApiError("Nicht gefunden."));
+            return Json(ModuleUnknown, new ApiError("Nicht gefunden."));
         }
 
         lock (_gate)

@@ -128,12 +128,12 @@ docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, image
   and the open list: only under `CloudRecordMirror.Writing`; ids from the cloud are checked (`CloudRecordMirror.IsSafeId`); its definition
   never travels in `libraries`. Secrets (share passwords, MatDo tokens) stay on each computer (TokenStore), never in the cloud.
 - **Cloud list on a MatCloud with MatDo's module** (MatDesign `docs/PRODUCT-MODULES.md` 4/5, FORMAT.md › MatCloud): `CloudListMove.CheckAsync` runs in every
-  round of `CloudSyncService` (asks `GET /api/v1/do/me` at the first round, then every 15 min while 404, at once on a 403 of a record push). On 200 the
+  round of `CloudSyncService` (asks `GET /api/v1/do/me` at the first round, then every 15 min while 404 or 401 – a MatCloud before the module answers every unknown address with 401, so only the general sync says that the computer is signed out –, at once on a 403 of a record push). On 200 the
   list is moved ONCE: closed, `CloudRecordMirror.Unsent` replayed through MatDo's API (`me` first, then `legacy-ids`; steps in `move.json`, never twice; it comes after the pull, and what somebody changed in MatDo later than here stays: `Replay.IsNewerThere`),
   then `Library.ServerUrl` = the MatCloud and no folder (`Library.IsOnMatCloud`) – same id, name and place; the old folder becomes
   `<name> (Sicherung <date>)`. `LibraryService.CreateSource` opens it as `MatDoSource` with `MatDoEndpoint.MatCloud` and the cloud's device token
   (`CloudSyncService.Connection`); a 401 signs the CLOUD out (`CloudSyncService.DeviceRemoved`). The mirror is off for it (`CloudRecordMirror.CloudList`
-  is null), `libraries` keep going through the general sync. A 404 (older MatCloud) changes nothing – both paths stay until every MatCloud has the module.
+  is null), `libraries` keep going through the general sync. A 404 or 401 (older MatCloud) changes nothing – both paths stay until every MatCloud has the module.
 - Business layer: **static classes** only; no file I/O in models or UI; **every permission and policy check in the business layer** (`AccessPolicy`,
   `LibrarySession.EnsureWritable` = the source's `ReadOnlyReason`), the UI only disables what is not allowed.
 - Names say what things are; Microsoft C# conventions; `BusinessException(message, field)` for errors a person can fix (shown at the field via

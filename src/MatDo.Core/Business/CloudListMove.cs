@@ -50,8 +50,8 @@ internal static class CloudListMove
     /// <summary>
     /// Asks whether the MatCloud has MatDo's module and moves the cloud list there once it has. True when the records of the cloud list no longer travel
     /// in the general sync (the list is MatDo's, or the module answered and the move is still to finish); false while it is mirrored (an older MatCloud, or
-    /// not asked again yet). <paramref name="force"/> asks at once (a push of a record was refused). A 401 is thrown as the cloud's
-    /// <see cref="CloudException"/>, so the sync signs out.
+    /// not asked again yet). <paramref name="force"/> asks at once (a push of a record was refused). A 401 of the question is an older MatCloud, too; one
+    /// during the move is thrown as the cloud's <see cref="CloudException"/>, so the sync signs out.
     /// </summary>
     internal static async Task<bool> CheckAsync(string serverUrl, string token, bool force, CancellationToken cancellationToken)
     {
@@ -89,7 +89,9 @@ internal static class CloudListMove
         }
         catch (StorageException exception) when (exception.Kind == StorageErrorKind.Authentication)
         {
-            throw new CloudException(HttpStatusCode.Unauthorized, exception.Message);
+            // an older MatCloud answers every address of /api it does not know with 401, whatever the token (measured 28.12.2026 with 0.1.237):
+            // whether this computer is still signed in says the general sync, which comes next
+            return false;
         }
         catch (Exception exception) when (exception is StorageException or BusinessException)
         {

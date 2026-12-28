@@ -88,7 +88,7 @@ MatCloud list – the same calls, bodies, errors and change feed, `events` (SSE)
 | 403 | a team project the person may not manage | also: the app `do` is switched off for the account |
 | Errors | `{ "error", "message", "field"? }` | MatDo's endpoints the same; MatCloud's own guard in front of them `{ "message", "field"? }` (German) – the client reads both |
 
-`GET me` tells whether the module is there: **200** with MatDo's `me`, **404** on a MatCloud without it (the list stays mirrored through the general
+`GET me` tells whether the module is there: **200** with MatDo's `me`, **404** or **401** (a MatCloud before the module answers every unknown address so, whatever the token) on a MatCloud without it (the list stays mirrored through the general
 sync, [FORMAT.md › MatCloud](FORMAT.md#matcloud)). One more call exists for the move of the list:
 
 | Call | Answer |

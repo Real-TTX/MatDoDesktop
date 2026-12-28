@@ -117,7 +117,7 @@ and 5); a client finds out with `GET <cloud>/api/v1/do/me`:
   `<cloud>/api/v1/do` with the device token of the cloud connection ([MATDO-API.md › On a MatCloud](MATDO-API.md#on-a-matcloud-the-matcloud-list)).
   The records are those of a MatDo list (MatDo's ids as strings, MatDo's inbox, the keywords from `me`, teams, assignees, the Putzplan); nothing of the
   list travels in the general sync any more.
-- **An older MatCloud** (`me` answers 404): the list is mirrored record by record through the general sync, as below. The clients keep this path
+- **An older MatCloud** (`me` answers 404, or 401 as every unknown address of a MatCloud before the module): the list is mirrored record by record through the general sync, as below. The clients keep this path
   until their MatCloud has the module (they are released before the servers switch).
 
 The general sync of app `do` (contract 1.26.0):
@@ -166,7 +166,7 @@ iOS keeps the items in its own store.
 
 When a MatCloud takes MatDo's module, it moves each account's items of `projects`, `labels`, `tasks` and `settings` into MatDo at the account's first
 request to `/api/v1/do` and keeps their old keys for 90 days (`GET legacy-ids`). The desktop asks `me` at the first round of the cloud sync after the
-start (after it read what the cloud has) and then every 15 minutes while it answers 404 (at once when a push of a record is refused with 403). On 200 it moves its copy once:
+start (after it read what the cloud has) and then every 15 minutes while it answers 404 or 401 (at once when a push of a record is refused with 403). On 200 it moves its copy once:
 
 1. The cloud list is closed while it moves. What this computer changed, made or deleted in the folder and had not pushed (compared with the bases in
    `mirror.json`) is replayed through MatDo's API after `me` and `legacy-ids`: the old keys (project, section, label, task; `inbox` = MatDo's inbox)
