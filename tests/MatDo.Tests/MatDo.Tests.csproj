@@ -2,7 +2,7 @@
 
   <!--
     Tests of the core (no UI): the list format (paths, safe names, journals, merges per field, check-offs), the parser copy of MatDo,
-    folder lists read and changed by two computers, MatDo against a fake server, the ThixCloud mirror against an in-memory cloud,
+    folder lists read and changed by two computers, MatDo against a fake server, the MatCloud mirror against an in-memory cloud,
     setup, autostart and updates. The UI is tested in MatDo.UiTests.
   -->
   <PropertyGroup>

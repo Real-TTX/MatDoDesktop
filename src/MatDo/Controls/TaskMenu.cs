@@ -23,16 +23,16 @@ internal static class TaskMenu
             menu.Items.Clear();
             var today = AppClock.Today;
             var writable = LibraryService.CanWrite;
-            menu.Items.Add(Item("Öffnen", "edit", () =>
+            menu.Items.Add(Item(T("Öffnen", "Open"), "edit", () =>
             {
                 open();
                 return Task.CompletedTask;
             }));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Heute", "calendar", () => run(() => TaskService.ScheduleOnAsync(task, today)), writable));
-            menu.Items.Add(Item("Morgen", "sun", () => run(() => TaskService.ScheduleOnAsync(task, today.AddDays(1))), writable));
-            menu.Items.Add(Item("Kein Datum", "x", () => run(() => TaskService.ScheduleOnAsync(task, null)), writable));
-            var priority = new MenuItem { Header = "Priorität", Icon = new MatIcon { Icon = "alert", Size = 16 }, IsEnabled = writable };
+            menu.Items.Add(Item(T("Heute", "Today"), "calendar", () => run(() => TaskService.ScheduleOnAsync(task, today)), writable));
+            menu.Items.Add(Item(T("Morgen", "Tomorrow"), "sun", () => run(() => TaskService.ScheduleOnAsync(task, today.AddDays(1))), writable));
+            menu.Items.Add(Item(T("Kein Datum", "No date"), "x", () => run(() => TaskService.ScheduleOnAsync(task, null)), writable));
+            var priority = new MenuItem { Header = T("Priorität", "Priority"), Icon = new MatIcon { Icon = "alert", Size = 16 }, IsEnabled = writable };
             for (var level = 1; level <= 4; level++)
             {
                 var chosen = level;
@@ -44,7 +44,7 @@ internal static class TaskMenu
             menu.Items.Add(priority);
             if (columns?.Invoke() is { Count: > 0 } targets)
             {
-                var move = new MenuItem { Header = "In Spalte", Icon = new MatIcon { Icon = "columns", Size = 16 }, IsEnabled = writable };
+                var move = new MenuItem { Header = T("In Spalte", "To column"), Icon = new MatIcon { Icon = "columns", Size = 16 }, IsEnabled = writable };
                 foreach (var (name, action) in targets)
                 {
                     move.Items.Add(Item(name, "arrow-right", action));
@@ -54,11 +54,11 @@ internal static class TaskMenu
             }
 
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Löschen …", "trash", async () =>
+            menu.Items.Add(Item(T("Löschen …", "Delete …"), "trash", async () =>
             {
                 var children = TaskRules.DescendantsOf(task.Id, TaskService.All()).Count;
-                if (await ConfirmDialog.AskAsync(Ui.WindowOf(owner), $"„{task.Content}“ löschen?",
-                        children > 0 ? $"Die Aufgabe und ihre {children} Unteraufgaben kommen in den Papierkorb der Liste." : "Die Aufgabe kommt in den Papierkorb der Liste.", "Löschen", isDestructive: true))
+                if (await ConfirmDialog.AskAsync(Ui.WindowOf(owner), F("„{0}“ löschen?", "Delete “{0}”?", task.Content),
+                        children > 0 ? F("Die Aufgabe und ihre {0} Unteraufgaben kommen in den Papierkorb der Liste.", "The task and its {0} sub-tasks go to the list’s trash.", children) : T("Die Aufgabe kommt in den Papierkorb der Liste.", "The task goes to the list’s trash."), T("Löschen", "Delete"), isDestructive: true))
                 {
                     await run(() => TaskService.DeleteAsync(task));
                 }
@@ -121,11 +121,11 @@ internal static class QuickAddFlyouts
             var box = new QuickAddBox { Defaults = defaults, Message = message, Width = 460 };
             box.Added += (_, task) =>
             {
-                message?.Show($"„{task.Content}“ ist hinzugefügt – {where}.", InfoSeverity.Success);
+                message?.Show(F("„{0}“ ist hinzugefügt – {1}.", "“{0}” is added – {1}.", task.Content, where), InfoSeverity.Success);
                 flyout.Hide();
                 added();
             };
-            var heading = new TextBlock { Text = $"Neue Aufgabe {where}", Margin = new Thickness(0, 0, 0, 8) }.Themed("MatText.Muted");
+            var heading = new TextBlock { Text = F("Neue Aufgabe {0}", "New task {0}", where), Margin = new Thickness(0, 0, 0, 8) }.Themed("MatText.Muted");
             flyout.Content = new StackPanel { Margin = new Thickness(4), Children = { heading, box } };
             Ui.Post(box.FocusBox);
         };

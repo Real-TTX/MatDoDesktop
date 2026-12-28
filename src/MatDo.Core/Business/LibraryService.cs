@@ -49,7 +49,7 @@ public sealed record LibraryInput
 /// <summary>
 /// The lists of this computer and the one that is open. Opening a list connects to its place, brings the index up to date (scan) and then looks for changes
 /// of other computers every few seconds (<see cref="AppSettings.WatchIntervalSeconds"/>; a MatDo list: its change feed every 30 s and at once on its events)
-/// and scans the whole list again every two minutes. The definitions travel through the ThixCloud (without passwords and tokens).
+/// and scans the whole list again every two minutes. The definitions travel through the MatCloud (without passwords and tokens).
 /// </summary>
 public static class LibraryService
 {
@@ -58,7 +58,7 @@ public static class LibraryService
     private static readonly Lock Gate = new();
     private static readonly SemaphoreSlim ScanGate = new(1, 1);
     private static LibrarySession? _session;
-    private static LibraryStatus _status = new(LibraryState.None, "Keine Liste geöffnet");
+    private static LibraryStatus _status = new(LibraryState.None, T("Keine Liste geöffnet", "No list open"));
 
     /// <summary>Another library was opened or the open one was closed (any thread).</summary>
     public static event EventHandler? CurrentChanged;
@@ -74,6 +74,9 @@ public static class LibraryService
     public static LibraryStatus Status => _status;
 
     public static Library? Current => _session?.Library;
+
+    /// <summary>The open list keeps how long a task takes (a MatDo before the timeline does not): its pages offer the length and the timeline of Heute.</summary>
+    public static bool PlansDays => Session?.Source.PlansDays ?? false;
 
     public static bool CanWrite => _session?.Source.CanWrite == true;
 
@@ -112,7 +115,7 @@ public static class LibraryService
     /// <summary>The folder the cloud list gets on this computer (Dokumente/MatDo/&lt;name&gt;).</summary>
     public static string DefaultCloudFolder(string name) => Path.Combine(
         AppPaths.HasOverride ? Path.Combine(AppPaths.DataDirectory, "Listen") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MatDo"),
-        Files.LibraryLayout.SafeName(name.Trim().Length == 0 ? "ThixCloud" : name.Trim(), "liste"));
+        Files.LibraryLayout.SafeName(name.Trim().Length == 0 ? "MatCloud" : name.Trim(), "liste"));
 
     // ---- Create, change, delete ------------------------------------------------------------------------------------
 
@@ -120,31 +123,31 @@ public static class LibraryService
     {
         AccessPolicy.EnsureConfigurationEditable();
         AccessPolicy.EnsureLibraryKindAllowed(input.Kind);
-        var existing = input.Id is { } id ? Find(id) ?? throw new BusinessException("Diese Liste gibt es nicht mehr.") : null;
+        var existing = input.Id is { } id ? Find(id) ?? throw new BusinessException(T("Diese Liste gibt es nicht mehr.", "This list no longer exists.")) : null;
         var name = input.Name.Trim();
         if (name.Length == 0)
         {
-            throw new BusinessException("Gib der Liste einen Namen.", nameof(LibraryInput.Name));
+            throw new BusinessException(T("Gib der Liste einen Namen.", "Give the list a name."), nameof(LibraryInput.Name));
         }
 
         if (name.Length > 80)
         {
-            throw new BusinessException("Der Name ist zu lang (höchstens 80 Zeichen).", nameof(LibraryInput.Name));
+            throw new BusinessException(T("Der Name ist zu lang (höchstens 80 Zeichen).", "The name is too long (at most 80 characters)."), nameof(LibraryInput.Name));
         }
 
         if (List().Any(library => library.Id != existing?.Id && library.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)))
         {
-            throw new BusinessException($"Eine Liste „{name}“ gibt es schon.", nameof(LibraryInput.Name));
+            throw new BusinessException(F("Eine Liste „{0}“ gibt es schon.", "A list “{0}” already exists.", name), nameof(LibraryInput.Name));
         }
 
         if (!Enum.IsDefined(input.Kind))
         {
-            throw new BusinessException("Diese Art von Liste gibt es nicht.", nameof(LibraryInput.Kind));
+            throw new BusinessException(T("Diese Art von Liste gibt es nicht.", "This kind of list does not exist."), nameof(LibraryInput.Kind));
         }
 
         if (existing is not null && existing.Kind != input.Kind)
         {
-            throw new BusinessException("Die Art einer Liste lässt sich nicht ändern. Lege eine neue an.", nameof(LibraryInput.Kind));
+            throw new BusinessException(T("Die Art einer Liste lässt sich nicht ändern. Lege eine neue an.", "The kind of a list cannot be changed. Create a new one."), nameof(LibraryInput.Kind));
         }
 
         var folder = input.FolderPath.Trim();
@@ -156,12 +159,12 @@ public static class LibraryService
             case LibraryKind.Folder:
                 if (!Path.IsPathFullyQualified(folder))
                 {
-                    throw new BusinessException("Wähle einen Ordner (ein vollständiger Pfad, z. B. D:\\Büro oder \\\\nas\\buero).", nameof(LibraryInput.FolderPath));
+                    throw new BusinessException(T("Wähle einen Ordner (ein vollständiger Pfad, z. B. D:\\Büro oder \\\\nas\\buero).", "Choose a folder (a full path, e.g. D:\\Office or \\\\nas\\office)."), nameof(LibraryInput.FolderPath));
                 }
 
                 if (!Directory.Exists(folder))
                 {
-                    throw new BusinessException($"Den Ordner „{folder}“ gibt es nicht oder er ist nicht erreichbar.", nameof(LibraryInput.FolderPath));
+                    throw new BusinessException(F("Den Ordner „{0}“ gibt es nicht oder er ist nicht erreichbar.", "The folder “{0}” does not exist or cannot be reached.", folder), nameof(LibraryInput.FolderPath));
                 }
 
                 break;
@@ -169,12 +172,12 @@ public static class LibraryService
                 AccessPolicy.EnsureCloudAllowed();
                 if (!CloudSyncService.IsConnected)
                 {
-                    throw new BusinessException("Verbinde MatDo zuerst mit der ThixCloud (Einstellungen › ThixCloud).", nameof(LibraryInput.Kind));
+                    throw new BusinessException(T("Verbinde MatDo zuerst mit der MatCloud (Einstellungen › MatCloud).", "Connect MatDo to MatCloud first (Settings › MatCloud)."), nameof(LibraryInput.Kind));
                 }
 
                 if (existing is null && List().Any(library => library.Kind == LibraryKind.Cloud))
                 {
-                    throw new BusinessException("Ein Konto hat eine ThixCloud-Liste – sie ist schon da.", nameof(LibraryInput.Kind));
+                    throw new BusinessException(T("Ein Konto hat eine MatCloud-Liste – sie ist schon da.", "An account has one MatCloud list – it is already here."), nameof(LibraryInput.Kind));
                 }
 
                 if (existing is { IsOnMatCloud: true })
@@ -187,18 +190,18 @@ public static class LibraryService
                 if (existing is not null && !string.Equals(Path.GetFullPath(folder), Path.GetFullPath(existing.FolderPath), StringComparison.OrdinalIgnoreCase))
                 {
                     // the cloud knows which files this computer sent from that folder: another folder would look like everything deleted
-                    throw new BusinessException("Der Ordner der ThixCloud-Liste lässt sich nicht ändern. Entferne die Liste auf diesem Computer und lege sie mit dem neuen Ordner wieder an.", nameof(LibraryInput.FolderPath));
+                    throw new BusinessException(T("Der Ordner der MatCloud-Liste lässt sich nicht ändern. Entferne die Liste auf diesem Computer und lege sie mit dem neuen Ordner wieder an.", "The folder of the MatCloud list cannot be changed. Remove the list on this computer and add it again with the new folder."), nameof(LibraryInput.FolderPath));
                 }
                 if (!Path.IsPathFullyQualified(folder))
                 {
-                    throw new BusinessException("Wähle einen Ordner auf diesem Computer für die Kopie der Liste.", nameof(LibraryInput.FolderPath));
+                    throw new BusinessException(T("Wähle einen Ordner auf diesem Computer für die Kopie der Liste.", "Choose a folder on this computer for the copy of the list."), nameof(LibraryInput.FolderPath));
                 }
 
                 break;
             case LibraryKind.NetworkShare:
                 if (NetworkShares.Parse(share) is null)
                 {
-                    throw new BusinessException("Gib die Freigabe als \\\\server\\freigabe\\ordner oder smb://server/freigabe/ordner an.", nameof(LibraryInput.ShareAddress));
+                    throw new BusinessException(T("Gib die Freigabe als \\\\server\\freigabe\\ordner oder smb://server/freigabe/ordner an.", "Enter the share as \\\\server\\share\\folder or smb://server/share/folder."), nameof(LibraryInput.ShareAddress));
                 }
 
                 secret = input.Password;
@@ -206,7 +209,7 @@ public static class LibraryService
             case LibraryKind.MatDo:
                 if (!Uri.TryCreate(server, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
                 {
-                    throw new BusinessException("Gib die Adresse von MatDo an (https://…).", nameof(LibraryInput.ServerUrl));
+                    throw new BusinessException(T("Gib die Adresse von MatDo an (https://…).", "Enter the address of MatDo (https://…)."), nameof(LibraryInput.ServerUrl));
                 }
 
                 if (existing is null && string.IsNullOrWhiteSpace(input.Token))
@@ -216,7 +219,7 @@ public static class LibraryService
 
                 if (input.Token is { Length: > 0 } token && !token.Trim().StartsWith("mdo_", StringComparison.Ordinal))
                 {
-                    throw new BusinessException("Ein Zugang von MatDo beginnt mit „mdo_“.", nameof(LibraryInput.Token));
+                    throw new BusinessException(T("Ein Zugang von MatDo beginnt mit „mdo_“.", "An access key of MatDo starts with “mdo_”."), nameof(LibraryInput.Token));
                 }
 
                 secret = input.Token?.Trim();
@@ -250,7 +253,7 @@ public static class LibraryService
     public static void Delete(Guid id)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        var library = Find(id) ?? throw new BusinessException("Diese Liste gibt es nicht mehr.");
+        var library = Find(id) ?? throw new BusinessException(T("Diese Liste gibt es nicht mehr.", "This list no longer exists."));
         if (_session?.Library.Id == id)
         {
             Close();
@@ -270,7 +273,7 @@ public static class LibraryService
 
     // ---- MatDo -----------------------------------------------------------------------------------------------------
 
-    private const string SignInFirst = "Melde diesen Computer bei MatDo an: „Im Browser anmelden“.";
+    private static string SignInFirst => T("Melde diesen Computer bei MatDo an: „Im Browser anmelden“.", "Sign this computer in to MatDo: “Sign in in the browser”.");
 
     /// <summary>
     /// Starts the sign-in of this computer in MatDo: MatDo answers a code; the person opens <see cref="MatDoDeviceStart.VerificationUrl"/> in the browser
@@ -315,7 +318,7 @@ public static class LibraryService
             }
         }
 
-        throw new BusinessException("Die Anmeldung ist abgelaufen. Bitte noch einmal.", nameof(LibraryInput.Token));
+        throw new BusinessException(T("Die Anmeldung ist abgelaufen. Bitte noch einmal.", "The sign-in has expired. Please try again."), nameof(LibraryInput.Token));
     }
 
     /// <summary>Tests ask without the pause of MatDo's interval.</summary>
@@ -365,7 +368,7 @@ public static class LibraryService
         var url = serverUrl.Trim().TrimEnd('/');
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
         {
-            throw new BusinessException("Gib die Adresse von MatDo an (https://…).", nameof(LibraryInput.ServerUrl));
+            throw new BusinessException(T("Gib die Adresse von MatDo an (https://…).", "Enter the address of MatDo (https://…)."), nameof(LibraryInput.ServerUrl));
         }
 
         return url;
@@ -403,7 +406,7 @@ public static class LibraryService
         }
 
         SettingsService.Remember(settings => settings with { CurrentLibraryId = library.Id });
-        SetStatus(new LibraryStatus(LibraryState.Opening, $"„{library.Name}“ wird geöffnet …"));
+        SetStatus(new LibraryStatus(LibraryState.Opening, F("„{0}“ wird geöffnet …", "Opening “{0}” …", library.Name)));
         CurrentChanged?.Invoke(null, EventArgs.Empty);
 
         try
@@ -413,7 +416,7 @@ public static class LibraryService
             {
                 if (library.Kind == LibraryKind.Cloud)
                 {
-                    // the token of the ThixCloud list is the device token of the cloud: the connection is signed out, as the ThixCloud page shows
+                    // the token of the MatCloud list is the device token of the cloud: the connection is signed out, as the MatCloud page shows
                     CloudSyncService.DeviceRemoved();
                 }
 
@@ -456,7 +459,7 @@ public static class LibraryService
 
         session.Index.Save();
         session.Dispose();
-        SetStatus(new LibraryStatus(LibraryState.None, "Keine Liste geöffnet"));
+        SetStatus(new LibraryStatus(LibraryState.None, T("Keine Liste geöffnet", "No list open")));
         CurrentChanged?.Invoke(null, EventArgs.Empty);
     }
 
@@ -478,10 +481,10 @@ public static class LibraryService
             }
 
             var progress = new Progress<WorkProgress>(step => SetStatus(new LibraryStatus(LibraryState.Scanning,
-                step.Total > 0 ? $"{Format.Count(step.Done)} von {Format.Count(step.Total)} Dateien gelesen" : "Liste wird geprüft …", step)));
+                step.Total > 0 ? F("{0} von {1} Dateien gelesen", "{0} of {1} files read", Format.Count(step.Done), Format.Count(step.Total)) : T("Liste wird geprüft …", "Checking the list …"), step)));
             if (session.Index.Count == 0)
             {
-                SetStatus(new LibraryStatus(LibraryState.Scanning, "Liste wird gelesen …"));
+                SetStatus(new LibraryStatus(LibraryState.Scanning, T("Liste wird gelesen …", "Reading the list …")));
             }
 
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, session.Stopping);
@@ -610,7 +613,7 @@ public static class LibraryService
 
     // ---- For the other services and the cloud ----------------------------------------------------------------------
 
-    internal static LibrarySession RequireSession() => _session ?? throw new BusinessException("Es ist keine Liste geöffnet.");
+    internal static LibrarySession RequireSession() => _session ?? throw new BusinessException(T("Es ist keine Liste geöffnet.", "No list is open."));
 
     internal static LibrarySession? Session => _session;
 
@@ -634,7 +637,7 @@ public static class LibraryService
     }
 
     /// <summary>
-    /// The ThixCloud list of the account on this computer: made when this computer connects to the cloud (an account has one; its records come from the
+    /// The MatCloud list of the account on this computer: made when this computer connects to the cloud (an account has one; its records come from the
     /// cloud into the folder <see cref="DefaultCloudFolder"/>).
     /// </summary>
     internal static void EnsureCloudList()
@@ -648,9 +651,9 @@ public static class LibraryService
         AppStore.SaveLibrary(new Library
         {
             Id = Guid.NewGuid(),
-            Name = "ThixCloud",
+            Name = "MatCloud",
             Kind = LibraryKind.Cloud,
-            FolderPath = DefaultCloudFolder("ThixCloud"),
+            FolderPath = DefaultCloudFolder("MatCloud"),
             CreateDate = now,
             UpdateDate = now,
         }, null, SyncState.LocalOnly);
@@ -691,7 +694,7 @@ public static class LibraryService
     {
         if (library.IsOnMatCloud)
         {
-            // the ThixCloud list on a MatCloud with MatDo's module: MatDo's app API there, with the device token of the cloud connection
+            // the MatCloud list on a MatCloud with MatDo's module: MatDo's app API there, with the device token of the cloud connection
             var (cloudUrl, cloudToken) = CloudSyncService.Connection();
             return new MatDoSource(library, MatDoEndpoint.MatCloud(cloudUrl.Length > 0 ? cloudUrl : library.ServerUrl, cloudToken));
         }
@@ -705,7 +708,7 @@ public static class LibraryService
     private static string Ready(LibrarySession session)
     {
         var count = session.Index.All<TaskItem>().Count(task => !task.IsCompleted);
-        return count == 1 ? "1 offene Aufgabe" : $"{Format.Count(count)} offene Aufgaben";
+        return count == 1 ? T("1 offene Aufgabe", "1 open task") : F("{0} offene Aufgaben", "{0} open tasks", Format.Count(count));
     }
 
     private static void ForgetIndex(Guid id)

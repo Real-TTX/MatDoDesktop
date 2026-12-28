@@ -13,16 +13,16 @@ public enum LibraryKind
     MatDo = 2,
 
     /// <summary>
-    /// The ThixCloud list of the account (an account has one). On a MatCloud with MatDo's module it is a MatDo list there (<see cref="Library.IsOnMatCloud"/>:
+    /// The MatCloud list of the account (an account has one). On a MatCloud with MatDo's module it is a MatDo list there (<see cref="Library.IsOnMatCloud"/>:
     /// MatDo's app API at <c>&lt;cloud&gt;/api/v1/do</c> with the device token of the cloud); on an older MatCloud a folder on this computer in the format
-    /// that the general sync keeps the same on every device, record by record (CloudRecordMirror). docs/FORMAT.md › ThixCloud.
+    /// that the general sync keeps the same on every device, record by record (CloudRecordMirror). docs/FORMAT.md › MatCloud.
     /// </summary>
     Cloud = 3,
 }
 
 /// <summary>
 /// A list (a library of tasks): the place where the projects, labels and tasks of a person live – a folder of readable JSON files with the list's own
-/// data in <c>.thixdo/</c> (docs/FORMAT.md), the ThixCloud or a MatDo server. The definition travels through the ThixCloud (without a password or token,
+/// data in <c>.thixdo/</c> (docs/FORMAT.md), the MatCloud or a MatDo server. The definition travels through the MatCloud (without a password or token,
 /// which stay protected on each computer).
 /// </summary>
 public sealed record Library
@@ -56,7 +56,7 @@ public sealed record Library
     public DateTimeOffset UpdateDate { get; init; }
 
     /// <summary>
-    /// The ThixCloud list is a MatDo list on the MatCloud (its module answered <c>GET /api/v1/do/me</c> and this computer moved its copy there once):
+    /// The MatCloud list is a MatDo list on the MatCloud (its module answered <c>GET /api/v1/do/me</c> and this computer moved its copy there once):
     /// no folder, no mirror – MatDo's app API at <see cref="ServerUrl"/>.
     /// </summary>
     public bool IsOnMatCloud => Kind == LibraryKind.Cloud && ServerUrl.Length > 0;

@@ -45,6 +45,12 @@ internal static class UpdateCoordinator
 
     private static async Task CheckInBackgroundAsync()
     {
+        // The new version could not start while the display of a Mac sleeps: the update waits for it, and this one works through the night.
+        if (MatDesktop.MatDisplay.PostponeUntilOn(CheckInBackgroundAsync))
+        {
+            return;
+        }
+
         var settings = SettingsService.Get();
         if (!settings.CheckForUpdates)
         {
@@ -54,7 +60,7 @@ internal static class UpdateCoordinator
         try
         {
             var result = await CheckAsync();
-            if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && settings.InstallUpdatesAutomatically)
+            if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && settings.InstallUpdatesAutomatically && UpdateService.MayInstallAutomatically(manifest))
             {
                 Log.Info($"Full auto update: installing {manifest.Version}");
                 await InstallAsync(manifest);

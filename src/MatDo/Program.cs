@@ -12,6 +12,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // A restart (the language of the settings): wait until the old process has ended, so this one is the first instance.
+        args = MatDesktop.MatRestart.WaitForPrevious(args);
+
         // First of all: no error ends MatDo without a report (and on Windows a message box).
         var isSnapshot = args.Contains(Snapshot.Argument);
         MatDo.Core.Infrastructure.ProblemReports.Install(showMessageBox: !args.Contains(SelfTest.Argument) && !isSnapshot);
@@ -29,6 +32,8 @@ internal static class Program
             return Snapshot.Run(args);
         }
 
+        // A Mac opens no window while its display sleeps (Avalonia cannot start): the start waits until somebody wakes it.
+        MatDesktop.MatDisplay.WaitUntilOn(args);
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
     }
 

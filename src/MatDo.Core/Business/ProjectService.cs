@@ -22,7 +22,7 @@ public static class ProjectService
     /// <summary>Every project a task can go to (the inbox first).</summary>
     public static IReadOnlyList<TaskProject> Targets() => [.. (Inbox() is { } inbox ? new[] { inbox } : []), .. List()];
 
-    public static string NameOf(TaskProject project) => project.IsInbox ? "Eingang" : project.Name;
+    public static string NameOf(TaskProject project) => project.IsInbox ? T("Eingang", "Inbox") : project.Name;
 
     public static TaskProject New() => new() { Color = "#808080" };
 
@@ -32,32 +32,32 @@ public static class ProjectService
         var name = project.Name.Trim();
         if (name.Length == 0)
         {
-            throw new BusinessException("Gib dem Projekt einen Namen.", nameof(TaskProject.Name));
+            throw new BusinessException(T("Gib dem Projekt einen Namen.", "Give the project a name."), nameof(TaskProject.Name));
         }
 
         if (name.Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(TaskProject.Name));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxNameLength), nameof(TaskProject.Name));
         }
 
         if (!project.IsInbox && (name.Equals("Eingang", StringComparison.CurrentCultureIgnoreCase) || name.Equals("Inbox", StringComparison.OrdinalIgnoreCase)))
         {
-            throw new BusinessException("„Eingang“ heißt schon der Eingang der Liste.", nameof(TaskProject.Name));
+            throw new BusinessException(T("„Eingang“ heißt schon der Eingang der Liste.", "“Inbox” is already the name of the list’s inbox."), nameof(TaskProject.Name));
         }
 
         if (All().Any(other => other.Id != project.Id && !other.IsInbox && other.TeamId == project.TeamId && other.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)))
         {
-            throw new BusinessException($"Ein Projekt „{name}“ gibt es schon.", nameof(TaskProject.Name));
+            throw new BusinessException(F("Ein Projekt „{0}“ gibt es schon.", "A project “{0}” already exists.", name), nameof(TaskProject.Name));
         }
 
         if (!Palette.IsColor(project.Color))
         {
-            throw new BusinessException("Wähle eine Farbe.", nameof(TaskProject.Color));
+            throw new BusinessException(T("Wähle eine Farbe.", "Choose a color."), nameof(TaskProject.Color));
         }
 
         if (project.IsInbox && project.IsArchived)
         {
-            throw new BusinessException("Den Eingang kann man nicht archivieren.", nameof(TaskProject.IsArchived));
+            throw new BusinessException(T("Den Eingang kann man nicht archivieren.", "The inbox cannot be archived."), nameof(TaskProject.IsArchived));
         }
 
         var saved = project with
@@ -75,7 +75,7 @@ public static class ProjectService
     {
         if (!ProjectViews.IsKnown(view))
         {
-            throw new BusinessException("Diese Ansicht gibt es nicht.", nameof(TaskProject.View));
+            throw new BusinessException(T("Diese Ansicht gibt es nicht.", "This view does not exist."), nameof(TaskProject.View));
         }
 
         var session = LibraryService.RequireSession();
@@ -95,7 +95,7 @@ public static class ProjectService
         var session = LibraryService.RequireSession();
         if (project.IsInbox)
         {
-            throw new BusinessException("Den Eingang kann man nicht löschen.");
+            throw new BusinessException(T("Den Eingang kann man nicht löschen.", "The inbox cannot be deleted."));
         }
 
         return TaskService.ChangeAsync(session, async () =>
@@ -157,17 +157,17 @@ public static class ProjectService
         var trimmed = name.Trim();
         if (trimmed.Length == 0)
         {
-            throw new BusinessException("Gib dem Abschnitt einen Namen.", "Section");
+            throw new BusinessException(T("Gib dem Abschnitt einen Namen.", "Give the section a name."), "Section");
         }
 
         if (trimmed.Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", "Section");
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxNameLength), "Section");
         }
 
         if (project.Sections.Any(section => section.Id != sectionId && section.Name.Equals(trimmed, StringComparison.CurrentCultureIgnoreCase)))
         {
-            throw new BusinessException($"Einen Abschnitt „{trimmed}“ gibt es schon.", "Section");
+            throw new BusinessException(F("Einen Abschnitt „{0}“ gibt es schon.", "A section “{0}” already exists.", trimmed), "Section");
         }
 
         return trimmed;
@@ -197,22 +197,22 @@ public static class LabelService
         var name = label.Name.Trim().TrimStart('@');
         if (name.Length == 0)
         {
-            throw new BusinessException("Gib dem Label einen Namen.", nameof(TaskLabel.Name));
+            throw new BusinessException(T("Gib dem Label einen Namen.", "Give the label a name."), nameof(TaskLabel.Name));
         }
 
         if (name.Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(TaskLabel.Name));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxNameLength), nameof(TaskLabel.Name));
         }
 
         if (All().Any(other => other.Id != label.Id && other.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)))
         {
-            throw new BusinessException($"Ein Label „{name}“ gibt es schon.", nameof(TaskLabel.Name));
+            throw new BusinessException(F("Ein Label „{0}“ gibt es schon.", "A label “{0}” already exists.", name), nameof(TaskLabel.Name));
         }
 
         if (!Palette.IsColor(label.Color))
         {
-            throw new BusinessException("Wähle eine Farbe.", nameof(TaskLabel.Color));
+            throw new BusinessException(T("Wähle eine Farbe.", "Choose a color."), nameof(TaskLabel.Color));
         }
 
         var saved = label with
@@ -256,7 +256,7 @@ public static class KeywordService
         var session = LibraryService.RequireSession();
         if (session.Source.IsServer)
         {
-            throw new BusinessException("Die Schlüsselwörter einer MatDo-Liste stellst du in MatDo ein (Einstellungen › Schlüsselwörter).");
+            throw new BusinessException(T("Die Schlüsselwörter einer MatDo-Liste stellst du in MatDo ein (Einstellungen › Schlüsselwörter).", "You set the keywords of a MatDo list in MatDo (Settings › Keywords)."));
         }
 
         var keywords = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -268,12 +268,12 @@ public static class KeywordService
             {
                 if (word.Length > 40 || word.Any(char.IsWhiteSpace))
                 {
-                    throw new BusinessException($"„{word}“: ein Schlüsselwort ist ein Wort (höchstens 40 Zeichen).", kind.ToString());
+                    throw new BusinessException(F("„{0}“: ein Schlüsselwort ist ein Wort (höchstens 40 Zeichen).", "“{0}”: a keyword is one word (at most 40 characters).", word), kind.ToString());
                 }
 
                 if (!all.Add(word))
                 {
-                    throw new BusinessException($"„{word}“ steht schon bei einer anderen Art.", kind.ToString());
+                    throw new BusinessException(F("„{0}“ steht schon bei einer anderen Art.", "“{0}” is already used for another kind.", word), kind.ToString());
                 }
             }
 

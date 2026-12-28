@@ -98,13 +98,13 @@ public static class HotkeyService
         if (OperatingSystem.IsMacOS())
         {
             return (hotkey.Control ? "⌃" : "") + (hotkey.Alt ? "⌥" : "") + (hotkey.Shift ? "⇧" : "") + (hotkey.Meta ? "⌘" : "") +
-                   (hotkey.Key == "Space" ? "Leertaste" : hotkey.Key);
+                   (hotkey.Key == "Space" ? T("Leertaste", "Space") : hotkey.Key);
         }
 
         var parts = new List<string>();
         if (hotkey.Control)
         {
-            parts.Add("Strg");
+            parts.Add(T("Strg", "Ctrl"));
         }
 
         if (hotkey.Alt)
@@ -114,7 +114,7 @@ public static class HotkeyService
 
         if (hotkey.Shift)
         {
-            parts.Add("Umschalt");
+            parts.Add(T("Umschalt", "Shift"));
         }
 
         if (hotkey.Meta)
@@ -122,7 +122,7 @@ public static class HotkeyService
             parts.Add("Win");
         }
 
-        parts.Add(hotkey.Key == "Space" ? "Leertaste" : hotkey.Key == "Insert" ? "Einfg" : hotkey.Key);
+        parts.Add(hotkey.Key == "Space" ? T("Leertaste", "Space") : hotkey.Key == "Insert" ? T("Einfg", "Insert") : hotkey.Key);
         return string.Join(" + ", parts);
     }
 
@@ -142,14 +142,14 @@ public static class HotkeyService
         if (!isFunctionKey && !winAlone && !withSpace && (modifiers < 2 || (!hotkey.Control && !hotkey.Alt && !hotkey.Meta)))
         {
             throw new BusinessException(OperatingSystem.IsMacOS()
-                ? "Das Tastenkürzel braucht zwei Sondertasten (z. B. ⌃⌥F) oder eine mit der Leertaste (⌥ Leertaste) – ⌘V und Co. gehören den Apps."
-                : "Das Tastenkürzel braucht Win, zwei Sondertasten (z. B. Strg + Umschalt + F) oder eine mit der Leertaste (Alt + Leertaste) – Strg + V und Co. gehören den Programmen.",
+                ? T("Das Tastenkürzel braucht zwei Sondertasten (z. B. ⌃⌥F) oder eine mit der Leertaste (⌥ Leertaste) – ⌘V und Co. gehören den Apps.", "The shortcut needs two modifier keys (e.g. ⌃⌥F) or one with the space bar (⌥ Space) – ⌘V and the like belong to the apps.")
+                : T("Das Tastenkürzel braucht Win, zwei Sondertasten (z. B. Strg + Umschalt + F) oder eine mit der Leertaste (Alt + Leertaste) – Strg + V und Co. gehören den Programmen.", "The shortcut needs Win, two modifier keys (e.g. Ctrl + Shift + F) or one with the space bar (Alt + Space) – Ctrl + V and the like belong to the programs."),
                 nameof(AppSettings.QuickAddHotkey));
         }
 
         if (OperatingSystem.IsWindows() && hotkey is { Control: true, Alt: true, Key: "Delete" })
         {
-            throw new BusinessException("Strg+Alt+Entf gehört Windows.", nameof(AppSettings.QuickAddHotkey));
+            throw new BusinessException(T("Strg+Alt+Entf gehört Windows.", "Ctrl+Alt+Del belongs to Windows."), nameof(AppSettings.QuickAddHotkey));
         }
     }
 

@@ -23,7 +23,7 @@ internal sealed class QuickAddWindow : MatWindow
 
     private QuickAddWindow()
     {
-        Title = "Neue Aufgabe";
+        Title = T("Neue Aufgabe", "New task");
         Width = 640;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -38,7 +38,7 @@ internal sealed class QuickAddWindow : MatWindow
             Added = task.Content;
             if (_stayOpen)
             {
-                _message.Show($"„{task.Content}“ ist hinzugefügt.", InfoSeverity.Success);
+                _message.Show(F("„{0}“ ist hinzugefügt.", "“{0}” is added.", task.Content), InfoSeverity.Success);
                 _box.FocusBox();
             }
             else
@@ -55,7 +55,7 @@ internal sealed class QuickAddWindow : MatWindow
                 Close();
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        var heading = new TextBlock { Text = "Neue Aufgabe", FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var heading = new TextBlock { Text = T("Neue Aufgabe", "New task"), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { Ui.Docked(_list, Dock.Right), heading } };
         Content = new StackPanel { Margin = new Thickness(22, 18), Children = { head, _box, _message } };
         Opened += (_, _) =>
@@ -85,11 +85,11 @@ internal sealed class QuickAddWindow : MatWindow
         }
 
         var window = new QuickAddWindow();
-        window._list.Text = LibraryService.Current is { } list ? $"in „{list.Name}“" : "Keine Liste geöffnet";
+        window._list.Text = LibraryService.Current is { } list ? F("in „{0}“", "in “{0}”", list.Name) : T("Keine Liste geöffnet", "No list open");
         window._box.IsEnabled = LibraryService.CanWrite;
         if (!LibraryService.CanWrite)
         {
-            window._message.Show(LibraryService.ReadOnlyReason ?? "Öffne zuerst eine Liste.", InfoSeverity.Warning);
+            window._message.Show(LibraryService.ReadOnlyReason ?? T("Öffne zuerst eine Liste.", "Open a list first."), InfoSeverity.Warning);
         }
 
         window.Show();

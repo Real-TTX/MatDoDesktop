@@ -24,15 +24,31 @@ public sealed record SyncStatus(CloudState State, string Message, DateTimeOffset
 /// <summary>
 /// The connection to MatCloud (the general sync, see <see cref="SyncContract"/>, app "do"): signing the device in (in the browser or with a password) and
 /// out, and one background loop that keeps the lists the same on every device:
-///   push local changes (list definitions without their passwords and tokens, the records of the ThixCloud list while it is mirrored) -> ask whether the
-///   MatCloud has MatDo's module (<see cref="CloudListMove"/>: then the list moves into MatDo once) -> pull the changes of the account -> long poll.
+///   pull the changes of the account -> push what is newer here (list definitions without their passwords and tokens) -> ask whether the MatCloud has
+///   MatDo's module (<see cref="CloudListMove"/>: then the list moves into MatDo once), else push the records of the MatCloud list -> long poll.
+/// It reads before it sends, always: MatCloud only compares the time of whole records, so an old state of this computer would go over what others changed
+/// meanwhile. A record changed here and elsewhere is merged first (<see cref="CloudRecordMirror"/>). Everything is read again, from the first revision, after a
+/// sign-in and when the cloud knows less than this computer has read (its data was deleted, an older backup is back).
 /// A local change wakes the loop at once (<see cref="Kick"/>), a change elsewhere ends the long poll. Without network the
 /// loop waits and tries again (2 s, 4 s ... 60 s); a removed device (401) signs out.
 /// </summary>
 public static class CloudSyncService
 {
+    /// <summary>The cloud a sign-in starts with while none was used yet; a MatCloud of one's own is typed over it.</summary>
+    public const string DefaultServerUrl = "https://matcloud.info";
+
+    /// <summary>The addresses of matcloud.info: one cloud with the same accounts.</summary>
+    private static readonly string[] PublicHosts = ["matcloud.info", "cloud.thixapps.de", "cloud.bymat.net"];
+
     private const int LongPollSeconds = 25;
-    private const string NotConnected = "Nicht verbunden";
+
+    /// <summary>How often a round reads and sends until nothing is left (what is sent comes back, a push that lost is merged and sent again).</summary>
+    private const int MaxPasses = 5;
+
+    /// <summary>The pause when the rounds do not come to an end: something to send every time, or a cloud that is behind again and again.</summary>
+    private static readonly TimeSpan Pause = TimeSpan.FromSeconds(15);
+
+    private static string NotConnected => T("Nicht verbunden", "Not connected");
 
     private static readonly object Gate = new();
     private static CancellationTokenSource? _stop;
@@ -51,7 +67,7 @@ public static class CloudSyncService
     /// Signs this computer in at MatCloud in the browser (works with every account, also one of MatIdentity without a password): MatCloud
     /// answers a code, <paramref name="onCode"/> shows it, <paramref name="openAddress"/> opens the page where the person confirms it; then
     /// this waits until it is confirmed, refused or expired. Returns false when <paramref name="cancellationToken"/> ended the wait. The
-    /// token that comes back is kept protected, every connection and job of this computer goes up.
+    /// token that comes back is kept protected; then everything the account has is read, and what is newer here or missing there goes up.
     /// </summary>
     public static async Task<bool> ConnectInBrowserAsync(string serverUrl, string deviceName, Action<DeviceLinkStart> onCode, Action<string> openAddress,
         CancellationToken cancellationToken = default)
@@ -64,7 +80,7 @@ public static class CloudSyncService
             await DisconnectAsync();
         }
 
-        SetStatus(new SyncStatus(CloudState.Connecting, "Warte auf die Bestätigung im Browser …"));
+        SetStatus(new SyncStatus(CloudState.Connecting, T("Warte auf die Bestätigung im Browser …", "Waiting for the confirmation in the browser …")));
         DeviceLoginResponse login;
         try
         {
@@ -91,7 +107,7 @@ public static class CloudSyncService
 
     /// <summary>
     /// Signs this computer in at MatCloud with the user name and password of a local account. The password is used once and never stored;
-    /// the device token that comes back is kept protected. Every connection and job of this computer goes up.
+    /// the device token that comes back is kept protected. Then everything the account has is read, and what is newer here or missing there goes up.
     /// </summary>
     public static async Task ConnectAsync(string serverUrl, string userName, string password, string deviceName, CancellationToken cancellationToken = default)
     {
@@ -99,12 +115,12 @@ public static class CloudSyncService
         var url = NormalizeServerUrl(serverUrl);
         if (string.IsNullOrWhiteSpace(userName))
         {
-            throw new BusinessException("Bitte den Benutzernamen angeben.", nameof(CloudSettings.UserName));
+            throw new BusinessException(T("Bitte den Benutzernamen angeben.", "Please enter the user name."), nameof(CloudSettings.UserName));
         }
 
         if (string.IsNullOrEmpty(password))
         {
-            throw new BusinessException("Bitte das Passwort angeben.", "Password");
+            throw new BusinessException(T("Bitte das Passwort angeben.", "Please enter the password."), "Password");
         }
 
         deviceName = CheckDeviceName(deviceName);
@@ -113,7 +129,7 @@ public static class CloudSyncService
             await DisconnectAsync();
         }
 
-        SetStatus(new SyncStatus(CloudState.Connecting, "Verbinde …"));
+        SetStatus(new SyncStatus(CloudState.Connecting, T("Verbinde …", "Connecting …")));
         DeviceLoginResponse login;
         try
         {
@@ -123,7 +139,7 @@ public static class CloudSyncService
         catch (CloudException exception) when (exception.IsUnauthorized)
         {
             SetStatus(new SyncStatus(CloudState.Off, NotConnected));
-            throw new BusinessException("Benutzername oder Passwort stimmen nicht.", "Password");
+            throw new BusinessException(T("Benutzername oder Passwort stimmen nicht.", "The user name or password is wrong."), "Password");
         }
         catch (Exception exception) when (exception is CloudException or HttpRequestException or TaskCanceledException or UriFormatException or System.Text.Json.JsonException)
         {
@@ -135,7 +151,7 @@ public static class CloudSyncService
     }
 
     /// <summary>
-    /// At start: the sign-in ThixLauncher left when it installed MatDo (<see cref="CloudHandoff"/>). While this computer is not connected,
+    /// At start: the sign-in MatLauncher left when it installed MatDo (<see cref="CloudHandoff"/>). While this computer is not connected,
     /// MatDo fetches its own token with it and is connected without the browser; the hand-over is removed when it was used or had expired, and
     /// kept when the cloud did not answer (the next start tries again). Returns the account it signed in with, or null. Never throws.
     /// </summary>
@@ -167,19 +183,19 @@ public static class CloudSyncService
         }
         catch (Exception exception) when (exception is CloudException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
-            Log.Warning($"The sign-in of ThixLauncher could not be fetched ({exception.Message}); trying again at the next start");
+            Log.Warning($"The sign-in of MatLauncher could not be fetched ({exception.Message}); trying again at the next start");
             return null;
         }
 
         CloudHandoff.Remove(CloudSyncItems.AppId);
         if (login is null || IsConnected)
         {
-            Log.Info("The sign-in of ThixLauncher was used or had expired");
+            Log.Info("The sign-in of MatLauncher was used or had expired");
             return null;
         }
 
         await CompleteSignInAsync(url, login);
-        Log.Info("Connected with the sign-in of ThixLauncher");
+        Log.Info("Connected with the sign-in of MatLauncher");
         return login.Account.DisplayName.Length > 0 ? login.Account.DisplayName : login.Account.UserName;
     }
 
@@ -219,7 +235,7 @@ public static class CloudSyncService
         var cloud = SettingsService.Get().Cloud;
         if (!cloud.IsConnected || AccessPolicy.IsCloudDisabled)
         {
-            SetStatus(new SyncStatus(CloudState.Off, AccessPolicy.IsCloudDisabled ? "Durch Richtlinie deaktiviert" : NotConnected));
+            SetStatus(new SyncStatus(CloudState.Off, AccessPolicy.IsCloudDisabled ? T("Durch Richtlinie deaktiviert", "Turned off by policy") : NotConnected));
             return;
         }
 
@@ -270,7 +286,7 @@ public static class CloudSyncService
     {
         if (string.IsNullOrWhiteSpace(serverUrl))
         {
-            throw new BusinessException("Bitte die Adresse der Cloud angeben.", nameof(CloudSettings.ServerUrl));
+            throw new BusinessException(T("Bitte die Adresse der Cloud angeben.", "Please enter the address of the cloud."), nameof(CloudSettings.ServerUrl));
         }
 
         try
@@ -279,7 +295,7 @@ public static class CloudSyncService
         }
         catch (UriFormatException)
         {
-            throw new BusinessException("Das ist keine gültige Adresse (z. B. https://cloud.example.com).", nameof(CloudSettings.ServerUrl));
+            throw new BusinessException(T("Das ist keine gültige Adresse (z. B. https://matcloud.info).", "That is not a valid address (e.g. https://matcloud.info)."), nameof(CloudSettings.ServerUrl));
         }
     }
 
@@ -288,7 +304,7 @@ public static class CloudSyncService
         deviceName = string.IsNullOrWhiteSpace(deviceName) ? AppInfo.MachineName : deviceName.Trim();
         if (deviceName.Length > CloudContract.MaxDeviceNameLength)
         {
-            throw new BusinessException($"Der Gerätename ist zu lang (höchstens {CloudContract.MaxDeviceNameLength} Zeichen).", nameof(CloudSettings.DeviceName));
+            throw new BusinessException(F("Der Gerätename ist zu lang (höchstens {0} Zeichen).", "The device name is too long (at most {0} characters).", CloudContract.MaxDeviceNameLength), nameof(CloudSettings.DeviceName));
         }
 
         return deviceName;
@@ -297,15 +313,24 @@ public static class CloudSyncService
     /// <summary>A failed sign-in for the person: the message of MatCloud at its field, or "not reachable" at the address.</summary>
     private static BusinessException SignInFailed(Exception exception, string url) => exception is CloudException cloudException
         ? new BusinessException(cloudException.Message, FieldOf(cloudException.Field))
-        : new BusinessException($"Die MatCloud ist unter {url} nicht erreichbar.", nameof(CloudSettings.ServerUrl));
+        : new BusinessException(F("Die MatCloud ist unter {0} nicht erreichbar.", "MatCloud cannot be reached at {0}.", url), nameof(CloudSettings.ServerUrl));
 
     /// <summary>A field MatCloud names ("deviceName") as the form here names it ("DeviceName"); the app itself has no field.</summary>
     private static string? FieldOf(string? field) =>
         string.IsNullOrEmpty(field) || field == "app" ? null : char.ToUpperInvariant(field[0]) + field[1..];
 
-    /// <summary>Keeps the sign-in (the token protected, the account in the settings), marks everything for upload and starts the loop.</summary>
+    /// <summary>
+    /// Keeps the sign-in (the token protected, the account in the settings) and starts the loop: it reads everything the account has, then what is newer here or
+    /// missing there goes up. In the same account this computer still knows the versions both had, so what was changed on both sides meanwhile is merged.
+    /// </summary>
     private static Task CompleteSignInAsync(string url, DeviceLoginResponse login)
     {
+        if (!IsSameAccount(SettingsService.Get().Cloud, url, login.Account.UserName) && CloudRecordMirror.CloudList() is { } list)
+        {
+            CloudRecordMirror.Forget(list.Id);
+        }
+
+        AppStore.MarkAllPending();
         var protectedToken = TokenStore.Save(AccountKey(url, login.Account.UserName), login.Token);
         SettingsService.UpdateCloud(_ => new CloudSettings
         {
@@ -318,24 +343,36 @@ public static class CloudSyncService
             ProtectedToken = protectedToken,
         });
 
-        AppStore.MarkAllPending();
-        if (CloudRecordMirror.CloudList() is { } list)
-        {
-            CloudRecordMirror.Forget(list.Id);
-        }
-
         CloudListMove.SignedIn(url, login.Account.UserName);
         CloudListMove.AskSoon();
-
         LibraryService.EnsureCloudList();
         Log.Info($"Connected to {url} as device {login.DeviceId}");
         Start();
         return Task.CompletedTask;
     }
 
+    /// <summary>The account used <paramref name="before"/> (it stays in the settings after signing out) is this one.</summary>
+    internal static bool IsSameAccount(CloudSettings before, string serverUrl, string userName)
+    {
+        return before.UserName.Length > 0
+            && before.UserName.Equals(userName, StringComparison.OrdinalIgnoreCase)
+            && IsSameServer(before.ServerUrl, serverUrl);
+    }
+
+    /// <summary>Two addresses of one MatCloud (the public one has several).</summary>
+    internal static bool IsSameServer(string a, string b)
+    {
+        return ServerOf(a).Equals(ServerOf(b), StringComparison.OrdinalIgnoreCase);
+
+        static string ServerOf(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var uri) && PublicHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) ? DefaultServerUrl : url;
+    }
+
     private static async Task RunAsync(CancellationToken stopToken)
     {
         var delay = TimeSpan.FromSeconds(2);
+        long? latest = null; // what the last long poll answered
+        var isBehind = false;
         while (!stopToken.IsCancellationRequested)
         {
             CancellationToken kickToken;
@@ -354,29 +391,37 @@ public static class CloudSyncService
             var token = ReadToken(cloud);
             if (!cloud.IsConnected || token is null)
             {
-                if (_status.State != CloudState.SignedOut)
-                {
-                    SignedOut(cloud, "Der Zugang zur Cloud fehlt – bitte neu anmelden.");
-                }
-
+                SignedOut(cloud, T("Der Zugang zur Cloud fehlt – bitte neu anmelden.", "The access to the cloud is missing – please sign in again."));
                 return;
             }
 
             try
             {
                 using var client = CloudClient.Create(cloud.ServerUrl, token);
-                SetStatus(_status with { State = CloudState.Syncing, Message = "Synchronisiere …" });
-                await RoundAsync(client, cloud.ServerUrl, token, stopToken);
-                SetStatus(new SyncStatus(CloudState.Online, "Synchronisiert", DateTimeOffset.Now));
+                SetStatus(_status with { State = CloudState.Syncing, Message = T("Synchronisiere …", "Syncing …") });
+                var known = latest;
+                latest = null;
+                var isSettled = await RoundAsync(client, cloud.ServerUrl, token, known, stopToken);
+                SetStatus(new SyncStatus(CloudState.Online, T("Synchronisiert", "Synced"), DateTimeOffset.Now));
                 delay = TimeSpan.FromSeconds(2);
 
-                if (AppStore.Pending(1).Count > 0)
+                using var waitToken = CancellationTokenSource.CreateLinkedTokenSource(stopToken, kickToken);
+                if (!isSettled)
                 {
+                    await Task.Delay(Pause, waitToken.Token);
                     continue;
                 }
 
-                using var waitToken = CancellationTokenSource.CreateLinkedTokenSource(stopToken, kickToken);
-                await client.WaitAsync(SettingsService.Get().Cloud.LastRevision, LongPollSeconds, waitToken.Token);
+                var read = SettingsService.Get().Cloud.LastRevision;
+                latest = (await client.WaitAsync(read, LongPollSeconds, waitToken.Token)).Latest;
+
+                // behind although everything was just read again: not one round after the other
+                if (latest < read && isBehind)
+                {
+                    await Task.Delay(Pause, waitToken.Token);
+                }
+
+                isBehind = latest < read;
             }
             catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
             {
@@ -388,13 +433,13 @@ public static class CloudSyncService
             }
             catch (CloudException exception) when (exception.IsUnauthorized)
             {
-                SignedOut(cloud, "Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.");
+                SignedOut(cloud, T("Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.", "This device was removed in the cloud – please sign in again."));
                 return;
             }
-            catch (Exception exception) when (exception is CloudException or HttpRequestException or TaskCanceledException or IOException or System.Text.Json.JsonException)
+            catch (Exception exception) when (exception is CloudException or HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
                 Log.Warning($"Sync: {exception.GetType().Name}: {exception.Message}");
-                SetStatus(new SyncStatus(CloudState.Offline, exception is CloudException ? exception.Message : "Cloud nicht erreichbar – neuer Versuch folgt", _status.LastSync));
+                SetStatus(new SyncStatus(CloudState.Offline, exception is CloudException ? exception.Message : T("Cloud nicht erreichbar – neuer Versuch folgt", "Cloud not reachable – trying again soon"), _status.LastSync));
                 try
                 {
                     using var waitToken = CancellationTokenSource.CreateLinkedTokenSource(stopToken, kickToken);
@@ -427,44 +472,81 @@ public static class CloudSyncService
         var cloud = SettingsService.Get().Cloud;
         var token = ReadToken(cloud) ?? throw new InvalidOperationException("This computer is not connected.");
         using var client = CloudClient.Create(cloud.ServerUrl, token);
-        await RoundAsync(client, cloud.ServerUrl, token, cancellationToken);
+        await RoundAsync(client, cloud.ServerUrl, token, null, cancellationToken);
     }
 
     /// <summary>
-    /// push local changes -> pull the account's changes. The records of the cloud list travel only while it is mirrored: a MatCloud with MatDo's module
-    /// (<see cref="CloudListMove"/>, asked at the first round and then now and then) makes it a MatDo list there, and the general sync keeps only
-    /// <c>libraries</c>.
+    /// pull the account's changes -> push what is newer here, again until nothing is left to send; false when it does not come to an end.
+    /// <paramref name="latest"/> is the highest revision of the cloud when the long poll just told it. The records of the cloud list travel only while it is
+    /// mirrored: a MatCloud with MatDo's module (<see cref="CloudListMove"/>) makes it a MatDo list there – after the pull, so what others changed is merged
+    /// in before what is left here is replayed –, and the general sync keeps only <c>libraries</c>.
     /// </summary>
-    private static async Task RoundAsync(CloudClient client, string serverUrl, string token, CancellationToken cancellationToken)
+    private static async Task<bool> RoundAsync(CloudClient client, string serverUrl, string token, long? latest, CancellationToken cancellationToken)
     {
-        await PushAsync(client, cancellationToken);
-        if (!await CloudListMove.CheckAsync(serverUrl, token, force: false, cancellationToken))
+        // the cloud knows less than this computer has read, or this computer does not know what it read: everything again
+        var read = SettingsService.Get().Cloud.LastRevision;
+        if (read > 0 && (!CloudRecordMirror.HasReadEverything() || (latest ?? await client.GetLatestAsync(read, cancellationToken)) < read))
         {
-            try
-            {
-                await PushRecordsAsync(client, cancellationToken);
-            }
-            catch (CloudException exception) when (exception.IsForbidden)
-            {
-                // the MatCloud may have taken MatDo's module since the last question: then the records are MatDo's now
-                if (!await CloudListMove.CheckAsync(serverUrl, token, force: true, cancellationToken))
-                {
-                    throw;
-                }
-            }
+            Log.Info($"Sync: reading everything again (read up to {read})");
+            AppStore.MarkAllPending();
+            SettingsService.UpdateCloud(cloud => cloud with { LastRevision = 0 });
         }
 
-        await PullAsync(client, cancellationToken);
+        try
+        {
+            for (var pass = 0; pass < MaxPasses; pass++)
+            {
+                await PullAsync(client, cancellationToken);
+                var hasSentLists = await PushAsync(client, cancellationToken);
+                var hasSentRecords = await MoveOrPushRecordsAsync(client, serverUrl, token, cancellationToken);
+                if (!hasSentLists && !hasSentRecords)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            CloudRecordMirror.Save();
+        }
     }
 
-    private static async Task PushAsync(CloudClient client, CancellationToken cancellationToken)
+    /// <summary>The records of the cloud list: into MatDo on a MatCloud with its module (once, then never again), else into the general sync; true when something was sent there.</summary>
+    private static async Task<bool> MoveOrPushRecordsAsync(CloudClient client, string serverUrl, string token, CancellationToken cancellationToken)
     {
+        if (await CloudListMove.CheckAsync(serverUrl, token, force: false, cancellationToken))
+        {
+            return false;
+        }
+
+        try
+        {
+            return await PushRecordsAsync(client, cancellationToken);
+        }
+        catch (CloudException exception) when (exception.IsForbidden)
+        {
+            // the MatCloud may have taken MatDo's module since the last question: then the records are MatDo's now
+            if (!await CloudListMove.CheckAsync(serverUrl, token, force: true, cancellationToken))
+            {
+                throw;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>The changed definitions of lists; true when something was sent.</summary>
+    private static async Task<bool> PushAsync(CloudClient client, CancellationToken cancellationToken)
+    {
+        var hasSent = false;
         for (var round = 0; round < 100; round++)
         {
             var pending = AppStore.Pending(SyncContract.MaxBatchSize);
             if (pending.Count == 0)
             {
-                return;
+                break;
             }
 
             var batch = new List<(PendingRow Row, SyncItemDto Item)>();
@@ -492,6 +574,7 @@ public static class CloudSyncService
                 continue;
             }
 
+            hasSent = true;
             try
             {
                 var response = await client.PushAsync(new SyncPushRequest(batch.Select(entry => entry.Item).ToList()), cancellationToken);
@@ -514,17 +597,22 @@ public static class CloudSyncService
                 }
             }
         }
+
+        return hasSent;
     }
 
-    /// <summary>The changed records of the ThixCloud list (CloudRecordMirror), in batches within the size of a push.</summary>
-    private static async Task PushRecordsAsync(CloudClient client, CancellationToken cancellationToken)
+    /// <summary>The changed records of the MatCloud list (CloudRecordMirror), in batches within the size of a push; true when something was sent.</summary>
+    private static async Task<bool> PushRecordsAsync(CloudClient client, CancellationToken cancellationToken)
     {
-        for (var round = 0; round < 100; round++)
+        // (a push that lost is merged and sent again; when the cloud takes nothing three times, the next pass reads first)
+        var hasSent = false;
+        var refused = 0;
+        for (var round = 0; round < 100 && refused < 3; round++)
         {
             var items = await Task.Run(() => CloudRecordMirror.PendingItems(SyncContract.MaxBatchSize), cancellationToken);
             if (items.Count == 0)
             {
-                return;
+                break;
             }
 
             var batch = new List<SyncItemDto>();
@@ -540,6 +628,7 @@ public static class CloudSyncService
                 batch.Add(item);
             }
 
+            hasSent = true;
             var response = await client.PushAsync(new SyncPushRequest(batch), cancellationToken);
             foreach (var result in response.Results)
             {
@@ -548,7 +637,11 @@ public static class CloudSyncService
                     CloudRecordMirror.Pushed(item, result);
                 }
             }
+
+            refused = response.Results.Any(result => result.Applied) ? 0 : refused + 1;
         }
+
+        return hasSent;
     }
 
     private static void ApplyPushResults(SyncPushResponse response, List<(PendingRow Row, SyncItemDto Item)> batch)
@@ -578,41 +671,68 @@ public static class CloudSyncService
         AppStore.SetSyncState(CloudSyncItems.TableOf(row), row.Id, SyncState.LocalOnly);
     }
 
-    /// <summary>Applies everything above the last revision.</summary>
+    /// <summary>
+    /// Applies everything above the last revision. From the first one on (<c>LastRevision</c> 0) it counts as read only when all of it came: what is not in it, the
+    /// cloud does not have.
+    /// </summary>
     private static async Task PullAsync(CloudClient client, CancellationToken cancellationToken)
     {
+        var since = SettingsService.Get().Cloud.LastRevision;
+        var isWhole = since == 0;
+        if (isWhole)
+        {
+            CloudRecordMirror.StartReading();
+        }
+
         while (true)
         {
-            var since = SettingsService.Get().Cloud.LastRevision;
             var changes = await client.GetChangesAsync(since, SyncContract.MaxBatchSize, cancellationToken);
             foreach (var item in changes.Items.OrderBy(item => item.Collection == CloudSyncItems.Libraries ? -1 : CloudRecordMirror.Collections.ToList().IndexOf(item.Collection)).ThenBy(item => item.Revision))
             {
                 CloudSyncItems.Apply(item);
             }
 
-            var reached = changes.HasMore && changes.Items.Count > 0 ? changes.Items.Max(item => item.Revision) : Math.Max(changes.Latest, since);
-            SettingsService.UpdateCloud(cloud => cloud with { LastRevision = Math.Max(cloud.LastRevision, reached) });
-            if (!changes.HasMore || changes.Items.Count == 0)
+            var isLast = !changes.HasMore || changes.Items.Count == 0;
+            if (isLast)
+            {
+                if (isWhole)
+                {
+                    CloudRecordMirror.FinishReading();
+                }
+
+                CloudRecordMirror.RetryWaiting();
+            }
+
+            // (first what came, then the revision: never the other way round)
+            CloudRecordMirror.Save();
+            var reached = isLast ? Math.Max(changes.Latest, since) : changes.Items.Max(item => item.Revision);
+            if (reached > since && (isLast || !isWhole))
+            {
+                SettingsService.UpdateCloud(cloud => cloud with { LastRevision = Math.Max(cloud.LastRevision, reached) });
+            }
+
+            since = reached;
+            if (isLast)
             {
                 return;
             }
         }
     }
 
-    /// <summary>The server and the device token of the cloud connection (empty and null when this computer is not connected): the ThixCloud list on a MatCloud with MatDo's module speaks MatDo's app API with them.</summary>
+    /// <summary>The server and the device token of the cloud connection (empty and null when this computer is not connected): the MatCloud list on a MatCloud with MatDo's module speaks MatDo's app API with them.</summary>
     internal static (string ServerUrl, string? Token) Connection()
     {
         var cloud = SettingsService.Get().Cloud;
         return (cloud.IsConnected ? cloud.ServerUrl : "", ReadToken(cloud));
     }
 
-    /// <summary>The MatCloud no longer knows the device token (a 401 of the ThixCloud list on MatDo's module): signed out, as the loop does it.</summary>
+    /// <summary>The MatCloud no longer knows the device token (a 401 of the MatCloud list on MatDo's module): signed out, as the loop does it.</summary>
     internal static void DeviceRemoved()
     {
         var cloud = SettingsService.Get().Cloud;
         if (cloud.IsConnected)
         {
-            SignedOut(cloud, "Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.");
+            SignedOut(cloud, T("Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.", "This device was removed in the cloud – please sign in again."));
             Kick();
         }
     }

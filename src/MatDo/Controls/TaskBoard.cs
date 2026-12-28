@@ -69,7 +69,7 @@ internal sealed class TaskBoard : UserControl
 
     public Button? AddButtonOf(string column) => _shown.FirstOrDefault(c => (c.Section?.Name ?? NoSection) == column)?.Frame.GetVisualDescendants().OfType<Button>().LastOrDefault(b => b.Tag is "add");
 
-    public const string NoSection = "Ohne Abschnitt";
+    public static string NoSection => T("Ohne Abschnitt", "No section");
 
     // ---- Showing -------------------------------------------------------------------------------------------------------
 
@@ -86,7 +86,7 @@ internal sealed class TaskBoard : UserControl
             _columns.Children.Add(column.Frame);
         }
 
-        var addColumn = Ui.Button("plus", "Spalte hinzufügen").Themed("MatButton.Ghost");
+        var addColumn = Ui.Button("plus", T("Spalte hinzufügen", "Add column")).Themed("MatButton.Ghost");
         addColumn.IsEnabled = writable;
         addColumn.VerticalAlignment = VerticalAlignment.Top;
         addColumn.Click += (_, _) => AddColumn?.Invoke(this, EventArgs.Empty);
@@ -102,13 +102,13 @@ internal sealed class TaskBoard : UserControl
         if (group.Section is { } section && Sections is { } actions)
         {
             var more = new Button { Content = new MatIcon { Icon = "more-horizontal", Size = 16 }, Padding = new Thickness(4), IsEnabled = writable }.Themed("MatButton.Icon");
-            AutomationProperties.SetName(more, $"Abschnitt „{section.Name}“");
+            AutomationProperties.SetName(more, F("Abschnitt „{0}“", "Section “{0}”", section.Name));
             var menu = new MenuFlyout();
-            menu.Items.Add(Item("Umbenennen …", "edit", () => actions.Rename(section)));
-            menu.Items.Add(Item("Nach links", "chevron-left", () => actions.Move(section, -1)));
-            menu.Items.Add(Item("Nach rechts", "chevron-right", () => actions.Move(section, 1)));
+            menu.Items.Add(Item(T("Umbenennen …", "Rename …"), "edit", () => actions.Rename(section)));
+            menu.Items.Add(Item(T("Nach links", "Move left"), "chevron-left", () => actions.Move(section, -1)));
+            menu.Items.Add(Item(T("Nach rechts", "Move right"), "chevron-right", () => actions.Move(section, 1)));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Löschen …", "trash", () => actions.Delete(section), !AccessPolicy.IsDeleteDisabled));
+            menu.Items.Add(Item(T("Löschen …", "Delete …"), "trash", () => actions.Delete(section), !AccessPolicy.IsDeleteDisabled));
             more.Flyout = menu;
             head.Children.Add(Ui.Docked(more, Dock.Right));
         }
@@ -124,12 +124,12 @@ internal sealed class TaskBoard : UserControl
             cards.Children.Add(card.Border);
         }
 
-        var add = Ui.Button("plus", "Aufgabe hinzufügen").Themed("MatButton.Ghost");
+        var add = Ui.Button("plus", T("Aufgabe hinzufügen", "Add task")).Themed("MatButton.Ghost");
         add.Tag = "add";
         add.IsEnabled = writable;
         add.HorizontalAlignment = HorizontalAlignment.Left;
         add.Margin = new Thickness(0, 6, 0, 0);
-        add.Flyout = QuickAddFlyout(new QuickAddDefaults(ProjectId: project.Id, SectionId: group.Section?.Id), $"in „{name}“");
+        add.Flyout = QuickAddFlyout(new QuickAddDefaults(ProjectId: project.Id, SectionId: group.Section?.Id), F("in „{0}“", "in “{0}”", name));
 
         var frame = new Border
         {
@@ -306,7 +306,7 @@ internal sealed class TaskBoard : UserControl
         var moved = await RunAsync(() => TaskService.MoveToSectionAsync(task, target.Section?.Id, order));
         if (moved && Message is not null && task.SectionId != target.Section?.Id)
         {
-            Message.Show($"„{task.Content}“ ist jetzt in „{target.Section?.Name ?? NoSection}“.", InfoSeverity.Success);
+            Message.Show(F("„{0}“ ist jetzt in „{1}“.", "“{0}” is now in “{1}”.", task.Content, target.Section?.Name ?? NoSection), InfoSeverity.Success);
         }
 
         Ui.Post(() => (CardOf(taskId) as InputElement)?.Focus());
@@ -437,7 +437,7 @@ internal sealed class TaskBoard : UserControl
         TaskItem? result = null;
         if (await RunAsync(async () => result = await TaskService.CompleteAsync(task)) && result is not null && Message is not null)
         {
-            Message.Show(result.IsCompleted ? $"„{task.Content}“ ist erledigt." : $"„{task.Content}“ ist erledigt – nächster Termin {TaskFormat.Due(result, AppClock.Today)}.", InfoSeverity.Success);
+            Message.Show(result.IsCompleted ? F("„{0}“ ist erledigt.", "“{0}” is completed.", task.Content) : F("„{0}“ ist erledigt – nächster Termin {1}.", "“{0}” is completed – next date {1}.", task.Content, TaskFormat.Due(result, AppClock.Today)), InfoSeverity.Success);
         }
     }
 

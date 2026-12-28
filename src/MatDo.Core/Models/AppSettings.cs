@@ -12,6 +12,9 @@ public sealed record AppSettings
 {
     public ThemeChoice Theme { get; init; } = ThemeChoice.System;
 
+    /// <summary>The language of the program: <c>de</c>, <c>en</c> or null (the system decides). It takes effect at the next start (MatDesktop's MatLanguage).</summary>
+    public string? Language { get; init; }
+
     /// <summary>The list the window shows (null: the first one).</summary>
     public Guid? CurrentLibraryId { get; init; }
 
@@ -50,6 +53,9 @@ public sealed record AppSettings
 
     /// <summary>The calendar of a project shows a week (else a month): a choice of this computer, not of the list (the view of a project is the list's).</summary>
     public bool CalendarWeek { get; init; }
+
+    /// <summary>Heute is shown as the timeline of the day (else as the list): a choice of this computer.</summary>
+    public bool TodayTimeline { get; init; }
 
     public CloudSettings Cloud { get; init; } = new();
 }

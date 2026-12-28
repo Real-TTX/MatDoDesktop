@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,12 +6,17 @@ namespace MatDo.Core.Infrastructure;
 
 /// <summary>
 /// Keeps secrets (the device token of the cloud, the passwords of SMB shares) where only this user can read them: Windows DPAPI (the protected value lives in
-/// settings.json), macOS Keychain (generic password "info.schmoldt.matdo.desktop.cloud"). No secret ever goes into a log.
+/// settings.json), macOS Keychain (generic password "info.schmoldt.matdo.desktop.cloud"). No secret ever goes into a log
+/// or onto a command line, which every process of the computer may read (<see cref="MacKeychain"/>).
 /// </summary>
 internal static class TokenStore
 {
     private const string KeychainService = "info.schmoldt.matdo.desktop.cloud";
     private static readonly byte[] Entropy = "MatDo.Cloud.DeviceToken"u8.ToArray();
+
+    /// <summary>ThixDo's names (MatDo until 0.1.8): a secret it stored is read with them when MatDo's do not open it (LegacyInstallation).</summary>
+    private const string OldKeychainService = "info.schmoldt.thixdo.cloud";
+    private static readonly byte[] OldEntropy = "ThixDo.Cloud.DeviceToken"u8.ToArray();
 
     private static readonly Dictionary<string, string> TestTokens = [];
     private static bool _useTestStore;
@@ -33,7 +37,7 @@ internal static class TokenStore
 
         if (OperatingSystem.IsMacOS())
         {
-            RunSecurity("add-generic-password", "-U", "-a", account, "-s", KeychainService, "-w", token);
+            MacKeychain.OfThisUser.Save(KeychainService, account, token);
             return "";
         }
 
@@ -56,8 +60,7 @@ internal static class TokenStore
 
             if (OperatingSystem.IsMacOS())
             {
-                var token = RunSecurity("find-generic-password", "-a", account, "-s", KeychainService, "-w").Trim();
-                return token.Length == 0 ? null : token;
+                return MacKeychain.OfThisUser.Read(KeychainService, OldKeychainService, account);
             }
 
             return protectedValue.Length == 0 ? null : Encoding.UTF8.GetString(Convert.FromBase64String(protectedValue));
@@ -81,11 +84,11 @@ internal static class TokenStore
         {
             try
             {
-                RunSecurity("delete-generic-password", "-a", account, "-s", KeychainService);
+                MacKeychain.OfThisUser.Delete(KeychainService, account);
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException exception)
             {
-                // not there
+                Log.Warning($"A secret could not be removed: {exception.Message}");
             }
         }
     }
@@ -100,32 +103,27 @@ internal static class TokenStore
     private static byte[] Protect(string token) =>
         ProtectedData.Protect(Encoding.UTF8.GetBytes(token), Entropy, DataProtectionScope.CurrentUser);
 
+    /// <summary>MatDo's entropy, else ThixDo's (a value of ThixDo taken over with its data folder stays readable as it is).</summary>
     [SupportedOSPlatform("windows")]
-    private static string Unprotect(byte[] data) =>
-        Encoding.UTF8.GetString(ProtectedData.Unprotect(data, Entropy, DataProtectionScope.CurrentUser));
-
-    private static string RunSecurity(params string[] arguments)
+    private static string Unprotect(byte[] data)
     {
-        var startInfo = new ProcessStartInfo("/usr/bin/security")
+        try
         {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
+            return Encoding.UTF8.GetString(ProtectedData.Unprotect(data, Entropy, DataProtectionScope.CurrentUser));
         }
-
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("security could not be started");
-        var output = process.StandardOutput.ReadToEnd();
-        process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode != 0)
+        catch (CryptographicException)
         {
-            throw new InvalidOperationException($"security {arguments[0]} failed ({process.ExitCode})");
+            return Encoding.UTF8.GetString(ProtectedData.Unprotect(data, OldEntropy, DataProtectionScope.CurrentUser));
         }
-
-        return output;
     }
+
+    /// <summary>Tests: a value protected the way ThixDo did.</summary>
+    [SupportedOSPlatform("windows")]
+    internal static string ProtectAsThixDoForTests(string secret) =>
+        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(secret), OldEntropy, DataProtectionScope.CurrentUser));
+
+    /// <summary>Tests: reads a protected value as on Windows, also when the store is in memory.</summary>
+    [SupportedOSPlatform("windows")]
+    internal static string UnprotectForTests(string protectedValue) => Unprotect(Convert.FromBase64String(protectedValue));
+
 }

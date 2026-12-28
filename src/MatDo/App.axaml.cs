@@ -43,8 +43,8 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
 
-        // MatDo speaks German, the texts of MatDesktop (title bar, menu, tray, setup) too.
-        MatText.Language = "de";
+        // German or English (the system, or the setting Language): MatDesktop's texts, the windows, the core library and the domain's dates and repetitions follow this one choice.
+        ApplyLanguage(LanguageForTests ?? SettingsService.Get().Language);
         // the icon of every window (MatWindow.DefaultIcon): the main window, the dialogs, the setup
         MatTheme.Install(this, new MatThemeOptions(Accent) { Icon = Ui.AppIcon });
         // the menu of the program on macOS (instead of "About Avalonia"): Über MatDo = the About page, Einstellungen … = the settings page, MatDo beenden = the tray's Beenden (the window only hides on closing)
@@ -84,6 +84,13 @@ public partial class App : Application
             return;
         }
 
+        // the program of the old name (Thix*) leaves its data, autostart and installation: taken over before anything reads the data folder
+        if (!LegacyInstallation.TakeOver(ExecutablePath))
+        {
+            EndProcess(0);
+            return;
+        }
+
         Start(args);
     }
 
@@ -96,19 +103,21 @@ public partial class App : Application
     /// </summary>
     private void EndProcess(int exitCode) => Dispatcher.UIThread.Post(() => _desktop?.Shutdown(exitCode));
 
-    /// <summary>Installed by ThixLauncher: its sign-in at MatCloud goes along (in the background; a cloud that does not answer changes nothing).</summary>
+    /// <summary>Installed by MatLauncher: its sign-in at MatCloud goes along (in the background; a cloud that does not answer changes nothing).</summary>
     private async Task ConnectFromLauncherAsync()
     {
         if (await Task.Run(() => CloudSyncService.ConnectFromLauncherAsync()) is { } account)
         {
-            Ui.Post(() => _trayIcon?.ShowNotification("Mit der MatCloud verbunden",
-                $"MatDo gleicht deine Listen jetzt mit der ThixCloud ab (Konto {account}, angemeldet von ThixLauncher)."));
+            Ui.Post(() => _trayIcon?.ShowNotification(T("Mit der MatCloud verbunden", "Connected to MatCloud"),
+                F("MatDo gleicht deine Listen jetzt mit der MatCloud ab (Konto {0}, angemeldet von MatLauncher).",
+                    "MatDo now syncs your lists with MatCloud (account {0}, signed in by MatLauncher).", account)));
         }
     }
 
     private void Start(string[] args)
     {
         Dispatcher.UIThread.UnhandledException += OnUnhandledException;
+        ReleaseAtExitOf(_desktop!);
         UiWatchdog.Start();
         Log.Info($"MatDo {AppInfo.Version} starting on {UpdateService.PlatformKey} ({string.Join(' ', args)})");
 
@@ -167,9 +176,10 @@ public partial class App : Application
         UpdateCoordinator.Checked += (_, result) =>
         {
             _trayIcon?.SetUpdateAvailable(result.IsUpdateAvailable);
-            if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && !SettingsService.Get().InstallUpdatesAutomatically)
+            if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && (!SettingsService.Get().InstallUpdatesAutomatically || !UpdateService.MayInstallAutomatically(manifest)))
             {
-                _trayIcon?.ShowNotification("Update verfügbar", $"{AppInfo.DisplayName} {manifest.Version} kann installiert werden (Einstellungen › Updates).");
+                _trayIcon?.ShowNotification(T("Update verfügbar", "Update available"),
+                    F("{0} {1} kann installiert werden (Einstellungen › Updates).", "{0} {1} can be installed (Settings › Updates).", AppInfo.DisplayName, manifest.Version));
             }
         };
         UpdateCoordinator.Start();
@@ -179,7 +189,7 @@ public partial class App : Application
         {
             if (status.State == LibraryState.Offline && _mainWindow is not { IsVisible: true, IsActive: true })
             {
-                Ui.Post(() => _trayIcon?.ShowNotification("Liste nicht erreichbar", status.Message, isWarning: true));
+                Ui.Post(() => _trayIcon?.ShowNotification(T("Liste nicht erreichbar", "List unreachable"), status.Message, isWarning: true));
             }
         };
 
@@ -231,7 +241,7 @@ public partial class App : Application
         {
             var id = task.Id;
             var project = ProjectService.Find(task.ProjectId) is { } found ? $" · {ProjectService.NameOf(found)}" : "";
-            _trayIcon?.ShowNotification(task.Content, $"Jetzt, {task.DueTime:HH:mm}{project}", navigate: window => window.ShowTaskForm(id));
+            _trayIcon?.ShowNotification(task.Content, F("Jetzt, {0:t}{1}", "Now, {0:t}{1}", task.Time, project), navigate: window => window.ShowTaskForm(id));
         }
 
         return due;
@@ -305,8 +315,42 @@ public partial class App : Application
         _ => MatAppearance.System,
     });
 
+    /// <summary>The language the tests run in, whatever the system and the settings say (set before the test app starts; else an English runner of CI starts the app in English).</summary>
+    internal static string? LanguageForTests { get; set; }
+
+    /// <summary>Sets the language of the process (null = the system) and of the domain; at the start, and in the tests and the snapshots.</summary>
+    public static string ApplyLanguage(string? setting)
+    {
+        var language = MatLanguage.Apply(setting);
+        Languages.Current = language;
+        return language;
+    }
+
+    /// <summary>"Jetzt neu starten" of the setting Language: a new process waits for this one, which ends as Beenden does.</summary>
+    public void Restart()
+    {
+        if (MatRestart.Start())
+        {
+            ExitApplication();
+        }
+    }
+
     /// <summary>"Beenden": ends the application.</summary>
     public void ExitApplication()
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        Release();
+        _desktop?.Shutdown(0);
+    }
+
+    /// <summary>Logging off, a restart of the computer and "Beenden" in the Dock end MatDo without <see cref="ExitApplication"/>: what it holds goes there too.</summary>
+    internal void ReleaseAtExitOf(IControlledApplicationLifetime lifetime) => lifetime.Exit += (_, _) => Release();
+
+    private void Release()
     {
         if (_isExiting)
         {
@@ -340,17 +384,16 @@ public partial class App : Application
         Step("library", Database.Close);
         _instance?.Dispose();
         Log.Info($"MatDo ended after {watch.ElapsedMilliseconds} ms");
-        _desktop?.Shutdown(0);
     }
 
     /// <summary>
     /// The command line of SETUP-05 with the install options of SETUP-08 (InstallerOptions; a wrong value: exit code 2).
     /// Windows: the published MatDo.exe is its own setup (InstallService):
     ///  - "--uninstall" (from "Installierte Apps"): the uninstall assistant, or silently with "--quiet".
-    ///  - "--quiet [options]" (ThixLauncher, ThixInstall, an administrator): installs without a window; "--start" starts it in the tray.
+    ///  - "--quiet [options]" (MatLauncher, ThixInstall, an administrator): installs without a window; "--start" starts it in the tray.
     ///  - "--update [options]" (downloaded by the update check): installs itself silently and starts the installed MatDo in the tray.
     ///  - started anywhere else than the program folder (e.g. from Downloads): the setup assistant.
-    /// Both systems: "--configure [options]" applies the options to the installed MatDo and ends (macOS: ThixLauncher calls
+    /// Both systems: "--configure [options]" applies the options to the installed MatDo and ends (macOS: MatLauncher calls
     /// it after it copied the bundle). A development build (not single-file) runs as the application otherwise.
     /// </summary>
     private bool RunSetupIfRequested(string[] args)
@@ -409,10 +452,11 @@ public partial class App : Application
 
         if (request.Action is SetupAction.Install or SetupAction.Update)
         {
+            LegacyInstallation.AdoptBeforeFirstInstall();
             var exitCode = 0;
             try
             {
-                InstallService.Install(ExecutablePath, request.Choices, Log.Info);
+                InstallService.Install(ExecutablePath, LegacyInstallation.ChoicesForFirstInstall(request.Choices), Log.Info);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException
                                                   or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
@@ -439,6 +483,7 @@ public partial class App : Application
 #endif
         if (isPublishedBuild && !InstallService.IsInstalledExecutable(ExecutablePath))
         {
+            LegacyInstallation.AdoptBeforeFirstInstall();
             Setup.MatDoSetup.Run(isUninstall: false, _ => EndProcess(0));
             return true;
         }
@@ -506,6 +551,7 @@ public partial class App : Application
             return;
         }
 
-        _trayIcon?.ShowNotification("Unerwarteter Fehler", $"{e.Exception.Message} – Details im Protokoll ({AppPaths.LogDirectory}).", isWarning: true);
+        _trayIcon?.ShowNotification(T("Unerwarteter Fehler", "Unexpected error"),
+            F("{0} – Details im Protokoll ({1}).", "{0} – details in the log ({1}).", e.Exception.Message, AppPaths.LogDirectory), isWarning: true);
     }
 }

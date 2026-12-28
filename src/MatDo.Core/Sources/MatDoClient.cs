@@ -68,6 +68,8 @@ internal sealed record MatDoParse
     [System.Text.Json.Serialization.JsonConverter(typeof(ShortTimeConverter))]
     public TimeOnly? DueTime { get; init; }
 
+    public int? DurationMinutes { get; init; }
+
     public string? Recurrence { get; init; }
 
     public string? RecurrenceText { get; init; }
@@ -180,7 +182,6 @@ internal sealed class MatDoClient : IDisposable
         return new MatDoClient(http, endpoint);
     }
 
-
     // ---- Sign-in -----------------------------------------------------------------------------------------------------
 
     /// <summary>Starts the sign-in of this computer: MatDo answers a code that the person confirms in the browser.</summary>
@@ -189,18 +190,18 @@ internal sealed class MatDoClient : IDisposable
         using var response = await PostAnonymousAsync("device/start", new { client = ClientId, deviceName }, cancellationToken);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
         {
-            throw new StorageException(StorageErrorKind.Unknown, "Dieser MatDo kennt die Anmeldung von Apps noch nicht – er braucht ein Update.");
+            throw new StorageException(StorageErrorKind.Unknown, T("Dieser MatDo kennt die Anmeldung von Apps noch nicht – er braucht ein Update.", "This MatDo does not know the sign-in of apps yet – it needs an update."));
         }
 
         if (!response.IsSuccessStatusCode)
         {
             var error = await ReadErrorAsync(response, cancellationToken);
-            throw new StorageException(StorageErrorKind.Unknown, error?.Message is { Length: > 0 } message ? $"MatDo: {message}" : $"MatDo hat die Anmeldung abgelehnt ({(int)response.StatusCode}).");
+            throw new StorageException(StorageErrorKind.Unknown, error?.Message is { Length: > 0 } message ? $"MatDo: {message}" : F("MatDo hat die Anmeldung abgelehnt ({0}).", "MatDo refused the sign-in ({0}).", (int)response.StatusCode));
         }
 
         var start = await ReadAsync<MatDoDeviceStart>(response, cancellationToken);
         return string.IsNullOrEmpty(start.DeviceCode) || string.IsNullOrEmpty(start.VerificationUrl)
-            ? throw new StorageException(StorageErrorKind.Unknown, "Der Server hat etwas geantwortet, das diese App nicht lesen kann (ist es wirklich ein MatDo-Server?).")
+            ? throw new StorageException(StorageErrorKind.Unknown, T("Der Server hat etwas geantwortet, das diese App nicht lesen kann (ist es wirklich ein MatDo-Server?).", "The server answered something this app cannot read (is it really a MatDo server?)."))
             : start;
     }
 
@@ -223,17 +224,17 @@ internal sealed class MatDoClient : IDisposable
             var error = await ReadErrorAsync(response, cancellationToken);
             throw new StorageException(StorageErrorKind.Authentication, error?.Error switch
             {
-                "access_denied" => "Die Anmeldung wurde in MatDo abgelehnt.",
-                "expired_token" => "Die Anmeldung ist abgelaufen oder schon erledigt. Bitte noch einmal.",
+                "access_denied" => T("Die Anmeldung wurde in MatDo abgelehnt.", "The sign-in was refused in MatDo."),
+                "expired_token" => T("Die Anmeldung ist abgelaufen oder schon erledigt. Bitte noch einmal.", "The sign-in has expired or is already done. Please try again."),
                 _ when !string.IsNullOrWhiteSpace(error?.Message) => $"MatDo: {error.Message}",
-                _ => "Die Anmeldung wurde abgelehnt oder ist abgelaufen. Bitte noch einmal.",
+                _ => T("Die Anmeldung wurde abgelehnt oder ist abgelaufen. Bitte noch einmal.", "The sign-in was refused or has expired. Please try again."),
             });
         }
 
         var token = await ReadAsync<MatDoDeviceToken>(response, cancellationToken);
         return token.Token?.StartsWith("mdo_", StringComparison.Ordinal) == true
             ? token
-            : throw new StorageException(StorageErrorKind.Unknown, "MatDo hat keinen gültigen Zugang geschickt.");
+            : throw new StorageException(StorageErrorKind.Unknown, T("MatDo hat keinen gültigen Zugang geschickt.", "MatDo did not send a valid access key."));
     }
 
     // ---- Calls -------------------------------------------------------------------------------------------------------
@@ -274,7 +275,43 @@ internal sealed class MatDoClient : IDisposable
         }
         catch (JsonException ex)
         {
-            throw new StorageException(StorageErrorKind.Unknown, "Der Server hat etwas geantwortet, das diese App nicht lesen kann (ist es wirklich ein MatDo-Server?).", ex);
+            throw new StorageException(StorageErrorKind.Unknown, T("Der Server hat etwas geantwortet, das diese App nicht lesen kann (ist es wirklich ein MatDo-Server?).", "The server answered something this app cannot read (is it really a MatDo server?)."), ex);
+        }
+    }
+
+    /// <summary>Sends the bytes of a file as an attachment of a task (<c>POST tasks/{id}/attachments?name=</c>); MatDo answers the task with its attachments.</summary>
+    public async Task<TaskItem> UploadAttachmentAsync(string taskId, string name, Stream content, CancellationToken cancellationToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"tasks/{Uri.EscapeDataString(taskId)}/attachments?name={Uri.EscapeDataString(name)}")
+        {
+            Content = new StreamContent(content),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var response = await SendRawAsync(request, cancellationToken);
+        return await ReadAsync<TaskItem>(response, cancellationToken);
+    }
+
+    /// <summary>The bytes of an attachment (<c>GET attachments/{id}</c>) into <paramref name="target"/> (written under another name first, then renamed).</summary>
+    public async Task DownloadAttachmentAsync(string attachmentId, string target, CancellationToken cancellationToken)
+    {
+        using var response = await SendRawAsync(new HttpRequestMessage(HttpMethod.Get, $"attachments/{Uri.EscapeDataString(attachmentId)}"), cancellationToken);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temporary = target + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await response.Content.CopyToAsync(file, cancellationToken);
+            }
+
+            File.Move(temporary, target, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
         }
     }
 
@@ -299,7 +336,7 @@ internal sealed class MatDoClient : IDisposable
         }
         catch (HttpRequestException ex)
         {
-            throw new StorageException(StorageErrorKind.Unreachable, $"MatDo ist nicht erreichbar ({ex.Message}).", ex);
+            throw new StorageException(StorageErrorKind.Unreachable, F("MatDo ist nicht erreichbar ({0}).", "MatDo cannot be reached ({0}).", ex.Message), ex);
         }
 
         using (response)
@@ -334,9 +371,9 @@ internal sealed class MatDoClient : IDisposable
 
     public void Dispose() => _http.Dispose();
 
-    public const string SignedOutMessage = "MatDo kennt dieses Gerät nicht mehr (abgemeldet oder getrennt). Melde die Liste unter „Listen“ wieder an.";
+    public static string SignedOutMessage => T("MatDo kennt dieses Gerät nicht mehr (abgemeldet oder getrennt). Melde die Liste unter „Listen“ wieder an.", "MatDo no longer knows this device (signed out or disconnected). Sign the list in again under “Lists”.");
 
-    public const string CloudSignedOutMessage = "Die ThixCloud kennt dieses Gerät nicht mehr (abgemeldet oder entfernt). Melde MatDo unter Einstellungen › ThixCloud wieder an.";
+    public static string CloudSignedOutMessage => T("Die MatCloud kennt dieses Gerät nicht mehr (abgemeldet oder entfernt). Melde MatDo unter Einstellungen › MatCloud wieder an.", "MatCloud no longer knows this device (signed out or removed). Sign MatDo in again under Settings › MatCloud.");
 
     private static HttpRequestMessage Request(HttpMethod method, string path, string? json)
     {
@@ -360,11 +397,11 @@ internal sealed class MatDoClient : IDisposable
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
         try
         {
-            return JsonSerializer.Deserialize<T>(text, LibraryFiles.Options) ?? throw new StorageException(StorageErrorKind.Unknown, "MatDo hat eine leere Antwort geschickt.");
+            return JsonSerializer.Deserialize<T>(text, LibraryFiles.Options) ?? throw new StorageException(StorageErrorKind.Unknown, CoreLanguage.T("MatDo hat eine leere Antwort geschickt.", "MatDo sent an empty answer."));
         }
         catch (JsonException ex)
         {
-            throw new StorageException(StorageErrorKind.Unknown, "Der Server hat etwas geantwortet, das diese App nicht lesen kann (ist es wirklich ein MatDo-Server?).", ex);
+            throw new StorageException(StorageErrorKind.Unknown, CoreLanguage.T("Der Server hat etwas geantwortet, das diese App nicht lesen kann (ist es wirklich ein MatDo-Server?).", "The server answered something this app cannot read (is it really a MatDo server?)."), ex);
         }
     }
 
@@ -380,11 +417,11 @@ internal sealed class MatDoClient : IDisposable
         }
         catch (HttpRequestException ex)
         {
-            throw new StorageException(StorageErrorKind.Unreachable, $"MatDo ist nicht erreichbar ({ex.Message}).", ex);
+            throw new StorageException(StorageErrorKind.Unreachable, F("MatDo ist nicht erreichbar ({0}).", "MatDo cannot be reached ({0}).", ex.Message), ex);
         }
         catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new StorageException(StorageErrorKind.Unreachable, "MatDo antwortet nicht.", ex);
+            throw new StorageException(StorageErrorKind.Unreachable, T("MatDo antwortet nicht.", "MatDo does not answer."), ex);
         }
 
         if (response.IsSuccessStatusCode)
@@ -399,9 +436,10 @@ internal sealed class MatDoClient : IDisposable
             {
                 HttpStatusCode.NotFound => new MatDoNotFoundException(),
                 HttpStatusCode.Unauthorized => new StorageException(StorageErrorKind.Authentication, _endpoint.SignedOutMessage),
-                HttpStatusCode.Forbidden => new BusinessException(error?.Error == "forbidden" || string.IsNullOrWhiteSpace(error?.Message) ? "Das darf in MatDo nur, wer das Team-Projekt verwaltet." : error!.Message!),
-                HttpStatusCode.TooManyRequests => new StorageException(StorageErrorKind.Unreachable, "MatDo bremst: zu viele Anfragen. Gleich noch einmal."),
-                >= HttpStatusCode.InternalServerError => new StorageException(StorageErrorKind.Unreachable, $"MatDo hat einen Fehler ({(int)response.StatusCode})."),
+                HttpStatusCode.Forbidden => new BusinessException(error?.Error == "forbidden" || string.IsNullOrWhiteSpace(error?.Message) ? T("Das darf in MatDo nur, wer das Team-Projekt verwaltet.", "In MatDo, only those who manage the team project may do this.") : error!.Message!),
+                HttpStatusCode.TooManyRequests => new StorageException(StorageErrorKind.Unreachable, T("MatDo bremst: zu viele Anfragen. Gleich noch einmal.", "MatDo is slowing down: too many requests. Try again shortly.")),
+                HttpStatusCode.InsufficientStorage => new BusinessException(German(error)),
+                >= HttpStatusCode.InternalServerError => new StorageException(StorageErrorKind.Unreachable, F("MatDo hat einen Fehler ({0}).", "MatDo has an error ({0}).", (int)response.StatusCode)),
                 _ => new BusinessException(German(error), FieldOf(error?.Field)),
             };
         }
@@ -417,11 +455,11 @@ internal sealed class MatDoClient : IDisposable
         }
         catch (HttpRequestException ex)
         {
-            throw new StorageException(StorageErrorKind.Unreachable, $"MatDo ist nicht erreichbar ({ex.Message}).", ex);
+            throw new StorageException(StorageErrorKind.Unreachable, F("MatDo ist nicht erreichbar ({0}).", "MatDo cannot be reached ({0}).", ex.Message), ex);
         }
         catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new StorageException(StorageErrorKind.Unreachable, "MatDo antwortet nicht.", ex);
+            throw new StorageException(StorageErrorKind.Unreachable, T("MatDo antwortet nicht.", "MatDo does not answer."), ex);
         }
     }
 
@@ -443,12 +481,12 @@ internal sealed class MatDoClient : IDisposable
     /// <summary>The refusals MatDo knows in German; any other one as MatDo wrote it (in the person's language).</summary>
     private static string German(MatDoError? error) => error?.Error switch
     {
-        "inbox" => "Den Eingang kann man nicht umbenennen, verschieben, archivieren oder löschen.",
-        "cannot_reopen" => "Das lässt sich nicht mehr zurücknehmen – die Aufgabe wurde seitdem verschoben.",
-        "invalid_body" => "Der MatDo-Server hat die Anfrage nicht verstanden (ist diese App zu alt?).",
+        "inbox" => T("Den Eingang kann man nicht umbenennen, verschieben, archivieren oder löschen.", "The inbox cannot be renamed, moved, archived or deleted."),
+        "cannot_reopen" => FolderSource.MovedSince,
+        "invalid_body" => T("Der MatDo-Server hat die Anfrage nicht verstanden (ist diese App zu alt?).", "The MatDo server did not understand the request (is this app too old?)."),
         null when !string.IsNullOrWhiteSpace(error?.Message) => error!.Message!, // MatCloud's guard: { message, field }
-        null => "MatDo hat das abgelehnt.",
+        null => T("MatDo hat das abgelehnt.", "MatDo refused this."),
         _ when !string.IsNullOrWhiteSpace(error.Message) => error.Message!,
-        _ => $"MatDo hat das abgelehnt ({error.Error}).",
+        _ => F("MatDo hat das abgelehnt ({0}).", "MatDo refused this ({0}).", error.Error),
     };
 }

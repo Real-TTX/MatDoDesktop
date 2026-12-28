@@ -286,6 +286,130 @@ public sealed class WindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Heute_as_the_timeline_takes_a_task_to_a_time_changes_its_length_and_gives_it_back()
+    {
+        await _data.OpenEmptyAsync();
+        AppClock.Pin(new DateTimeOffset(AppClock.Today.ToDateTime(new TimeOnly(8, 15), DateTimeKind.Local)));
+        var today = AppClock.Today;
+        var bericht = await TaskService.SaveAsync(TaskService.New() with { Content = "Bericht", DueDate = today, DueTime = new TimeOnly(9, 0), DurationMinutes = 90 }, null);
+        var anruf = await TaskService.SaveAsync(TaskService.New() with { Content = "Anruf", DueDate = today, DurationMinutes = 30 }, null);
+        await TaskService.SaveAsync(TaskService.New() with { Content = "Rechnung", DueDate = today.AddDays(-1) }, null);
+        await TaskService.SaveAsync(TaskService.New() with { Content = "Übermorgen", DueDate = today.AddDays(2) }, null);
+        var rasen = await TaskService.SaveAsync(TaskService.New() with { Content = "Rasen", DueDate = today, DueTime = new TimeOnly(13, 0), Recurrence = "w:1" }, null);
+        var window = await TestData.WindowAsync();
+        window.ShowToday();
+        await TestData.SettleAsync();
+        var page = window.TasksPage;
+        Assert.False(page.IsTimeline);
+        page.SetTimeline(true);
+        await TestData.SettleAsync();
+        Assert.True(SettingsService.Get().TodayTimeline);
+        var day = page.Day;
+        Assert.Equal(["09:00–10:30 Bericht", "13:00 Rasen"], day.Timed);
+        Assert.Equal(["Rechnung", "Anruf"], day.Untimed);
+        Assert.Equal(["2 Std. 30 Min. frei"], day.Gaps.Select(gap => ((IconLabel)gap.Content!).Text));
+
+        // in the hand over the day: its place and time are shown; Esc puts it back
+        var start = day.CardOf(anruf.Id)!.TranslatePoint(new Point(70, 14), window)!.Value;
+        Point At(int hour, int minute, double grip) => day.PointOf(new TimeOnly(hour, minute), window)!.Value + new Point(40, grip);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Point(start.X + 20, start.Y + 10));
+        window.MouseMove(At(11, 0, 12));
+        Assert.Equal("11:00", TaskDrag.Current!.Hint);
+        Assert.True(day.IsPlaceShown);
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Assert.False(day.IsPlaceShown);
+        window.MouseUp(At(11, 0, 12), MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Null(TaskService.Find(anruf.Id)!.DueTime);
+
+        // dropped: it has that time (taken at another place: a second press at the same one would be a double click)
+        start = day.CardOf(anruf.Id)!.TranslatePoint(new Point(130, 14), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Point(start.X + 20, start.Y + 10));
+        window.MouseMove(At(11, 0, 12));
+        window.MouseUp(At(11, 0, 12), MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal(new TimeOnly(11, 0), TaskService.Find(anruf.Id)!.DueTime);
+        Assert.Equal(["09:00–10:30 Bericht", "11:00–11:30 Anruf", "13:00 Rasen"], day.Timed);
+
+        // the repeating one moves only this once, held at the place it was taken
+        start = day.CardOf(rasen.Id)!.TranslatePoint(new Point(70, 8), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Point(start.X + 20, start.Y - 10));
+        window.MouseMove(At(12, 0, 8));
+        window.MouseUp(At(12, 0, 8), MouseButton.Left);
+        await TestData.SettleAsync();
+        var moved = TaskService.Find(rasen.Id)!;
+        Assert.Equal((new TimeOnly(13, 0), new TimeOnly(12, 0)), (moved.DueTime, moved.Time));
+        Assert.Contains("nur diesmal", page.Day.Message!.Text, StringComparison.Ordinal);
+
+        // the lower edge: until 11:00
+        var edge = day.EdgeOf(bericht.Id)!.TranslatePoint(new Point(200, 5), window)!.Value;
+        window.MouseDown(edge, MouseButton.Left);
+        window.MouseMove(new Point(edge.X, edge.Y + 6));
+        window.MouseMove(new Point(edge.X, At(11, 0, 0).Y));
+        window.MouseUp(new Point(edge.X, At(11, 0, 0).Y), MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal(120, TaskService.Find(bericht.Id)!.DurationMinutes);
+
+        // the keys: a quarter of an hour later, a quarter shorter, out of the day, into it at the next quarter from now
+        Press(day.CardOf(bericht.Id)!, Key.Down, KeyModifiers.Alt);
+        await TestData.SettleAsync();
+        Press(day.CardOf(bericht.Id)!, Key.Up, KeyModifiers.Alt | KeyModifiers.Shift);
+        await TestData.SettleAsync();
+        Assert.Contains("09:15–11:00 Bericht", day.Timed);
+        Press(day.CardOf(anruf.Id)!, Key.Left, KeyModifiers.Alt);
+        await TestData.SettleAsync();
+        Assert.Contains("Anruf", day.Untimed);
+        Press(day.CardOf(anruf.Id)!, Key.Right, KeyModifiers.Alt);
+        await TestData.SettleAsync();
+        Assert.Contains("08:30–09:00 Anruf", day.Timed);
+
+        // back to the left side: no time
+        start = day.CardOf(anruf.Id)!.TranslatePoint(new Point(70, 8), window)!.Value;
+        var left = day.CardOf(TaskService.All().Single(task => task.Content == "Rechnung").Id)!.TranslatePoint(new Point(40, 60), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Point(start.X - 20, start.Y));
+        window.MouseMove(left);
+        Assert.Equal("Ohne Uhrzeit", TaskDrag.Current!.Hint);
+        window.MouseUp(left, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Null(TaskService.Find(anruf.Id)!.DueTime);
+
+        // free time: the quick add at its beginning
+        var gap = day.Gaps.Single();
+        Assert.Equal("Aufgabe um 11:00 hinzufügen", Avalonia.Automation.AutomationProperties.GetName(gap));
+        gap.Flyout!.ShowAt(gap);
+        await TestData.SettleAsync();
+        var box = gap.Flyout is Flyout { Content: Panel panel } ? panel.Children.OfType<QuickAddBox>().Single() : throw new InvalidOperationException("no quick add");
+        box.Box.Text = "Kaffee 15 Min.";
+        Assert.True(await box.AddAsync());
+        await TestData.SettleAsync();
+        var coffee = TaskService.All().Single(task => task.Content == "Kaffee");
+        Assert.Equal((today, new TimeOnly(11, 0), 15), (coffee.DueDate, coffee.DueTime, coffee.DurationMinutes));
+
+        // the page of a task: how long it takes
+        window.ShowTaskForm(rasen.Id);
+        await TestData.SettleAsync();
+        Assert.Contains("nur diesmal um 12:00", window.TaskForm.Due.Summary, StringComparison.Ordinal);
+        window.TaskForm.Due.DurationBox.SelectedItem = window.TaskForm.Due.DurationBox.Items.OfType<ComboBoxItem>().Single(item => item.Content as string == "45 Min.");
+        Click(window.TaskForm.SaveButton);
+        await TestData.SettleAsync();
+        moved = TaskService.Find(rasen.Id)!;
+        Assert.Equal((45, new TimeOnly(12, 0)), (moved.DurationMinutes, moved.Time));
+
+        // the list again
+        window.ShowToday();
+        page.SetTimeline(false);
+        await TestData.SettleAsync();
+        Assert.False(SettingsService.Get().TodayTimeline);
+        Assert.True(page.List.IsEffectivelyVisible);
+        AppClock.Pin(null);
+        Close(window);
+    }
+
+    [AvaloniaFact]
     public async Task A_task_in_the_hand_follows_the_pointer_and_goes_onto_a_column_a_section_a_day_a_project_or_Heute()
     {
         await _data.OpenEmptyAsync();

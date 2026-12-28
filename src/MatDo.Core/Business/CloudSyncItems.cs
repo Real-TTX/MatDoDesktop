@@ -6,9 +6,9 @@ using MatDo.Core.Models;
 namespace MatDo.Core.Business;
 
 /// <summary>
-/// MatDo's items in the general sync of MatCloud (app <see cref="AppId"/>, docs/FORMAT.md › ThixCloud): collection "libraries" (key = the GUID, data =
-/// the definition of a folder, NAS or MatDo list – never the password or the token, which stay on each computer; the ThixCloud list itself is not in it)
-/// and the records of the ThixCloud list (<see cref="CloudRecordMirror"/>) while it is mirrored – on a MatCloud with MatDo's module the list is MatDo's there
+/// MatDo's items in the general sync of MatCloud (app <see cref="AppId"/>, docs/FORMAT.md › MatCloud): collection "libraries" (key = the GUID, data =
+/// the definition of a folder, NAS or MatDo list – never the password or the token, which stay on each computer; the MatCloud list itself is not in it)
+/// and the records of the MatCloud list (<see cref="CloudRecordMirror"/>) while it is mirrored – on a MatCloud with MatDo's module the list is MatDo's there
 /// (<see cref="CloudListMove"/>) and <c>libraries</c> is the only collection. Deleting is a tombstone. The last writer wins by UpdatedAt (MatCloud's rule).
 /// </summary>
 internal static class CloudSyncItems
@@ -33,7 +33,7 @@ internal static class CloudSyncItems
 
         if (AppStore.FindLibrary(row.Id, out _) is { Kind: LibraryKind.Cloud })
         {
-            return null; // the ThixCloud list is the account's own: its records travel, not its definition
+            return null; // the MatCloud list is the account's own: its records travel, not its definition
         }
 
         var data = LibraryData(row.Id);
@@ -45,7 +45,10 @@ internal static class CloudSyncItems
         return new SyncItemDto { Collection = Libraries, Key = row.Id.ToString("D"), Data = data, UpdatedAt = row.ClientUpdateDate };
     }
 
-    /// <summary>Applies an item of the cloud here (when it is newer than what this computer has).</summary>
+    /// <summary>
+    /// Applies an item of the cloud here: a record goes to <see cref="CloudRecordMirror"/>, the definition of a list is taken over as a whole when it is newer
+    /// than the one here. An older one stays there until this computer's went up; the same one needs not go up (any more).
+    /// </summary>
     public static void Apply(SyncItemDto item)
     {
         if (CloudRecordMirror.Collections.Contains(item.Collection))
@@ -59,9 +62,17 @@ internal static class CloudSyncItems
             return;
         }
 
+        // (in milliseconds, as the store keeps them)
         var local = AppStore.ClientUpdateDate(AppStore.LibraryTable, id);
-        if (local is { } known && known >= item.UpdatedAt)
+        var ahead = local is { } known ? known.ToUnixTimeMilliseconds() - item.UpdatedAt.ToUnixTimeMilliseconds() : -1;
+        if (ahead > 0)
         {
+            return;
+        }
+
+        if (ahead == 0 && AppStore.FindLibrary(id, out var isDeleted) is not null && isDeleted == item.IsDeleted)
+        {
+            AppStore.SetSynced(AppStore.LibraryTable, id, item.UpdatedAt);
             return;
         }
 

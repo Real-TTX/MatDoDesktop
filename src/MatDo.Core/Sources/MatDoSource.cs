@@ -41,14 +41,21 @@ internal sealed class MatDoSource : ITaskSource
     internal static readonly HashSet<string> ServerOnlyFields = new(StringComparer.Ordinal)
     {
         "id", "revision", "updatedAt", "updatedBy", "createdAt", "comments", "completions", "isCompleted", "completedAt", "source", "teamId", "teamName", "assigneeName",
-        "formatVersion", "sections",
+        "formatVersion", "sections", "attachments",
     };
+
+    private const string DurationKey = "matdo-duration";
+
+    private const string PersonKey = "matdo-person";
 
     private readonly MatDoEndpoint _endpoint;
     private readonly MatDoClient _client;
     private readonly string _queueFile;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
+    private MatDoClient? _transfer;
+    private List<string>? _features;
+    private string? _userId;
     private string? _readOnlyReason;
     private bool _opened;
 
@@ -57,7 +64,7 @@ internal sealed class MatDoSource : ITaskSource
     {
     }
 
-    /// <summary>A list on MatDo's app API at <paramref name="endpoint"/>: a MatDo server, or the ThixCloud list on a MatCloud with MatDo's module.</summary>
+    /// <summary>A list on MatDo's app API at <paramref name="endpoint"/>: a MatDo server, or the MatCloud list on a MatCloud with MatDo's module.</summary>
     public MatDoSource(Library library, MatDoEndpoint endpoint)
     {
         Library = library;
@@ -80,7 +87,12 @@ internal sealed class MatDoSource : ITaskSource
 
     public bool IsServer => true;
 
-    public string? ReadOnlyReason => _readOnlyReason ?? (_opened ? null : "MatDo ist nicht erreichbar.");
+    /// <summary>MatDo says it with its feature <c>duration</c> (kept with the list, so it is known without a network, too).</summary>
+    public bool PlansDays { get; private set; }
+
+    public string? PersonId { get; private set; }
+
+    public string? ReadOnlyReason => _readOnlyReason ?? (_opened ? null : T("MatDo ist nicht erreichbar.", "MatDo cannot be reached."));
 
     /// <summary>The changes waiting for MatDo.</summary>
     public int QueuedCount => ReadQueue().Count;
@@ -90,13 +102,15 @@ internal sealed class MatDoSource : ITaskSource
         if (string.IsNullOrEmpty(_endpoint.Token))
         {
             _readOnlyReason = _endpoint.IsMatCloud
-                ? "MatDo ist auf diesem Computer nicht mit der ThixCloud verbunden. Melde es unter Einstellungen › ThixCloud an."
-                : "Diese Liste ist auf diesem Computer nicht bei MatDo angemeldet. Melde sie unter „Listen“ im Browser an.";
+                ? T("MatDo ist auf diesem Computer nicht mit der MatCloud verbunden. Melde es unter Einstellungen › MatCloud an.", "MatDo is not connected to MatCloud on this computer. Sign it in under Settings › MatCloud.")
+                : T("Diese Liste ist auf diesem Computer nicht bei MatDo angemeldet. Melde sie unter „Listen“ im Browser an.", "This list is not signed in to MatDo on this computer. Sign it in under “Lists” in the browser.");
             throw new StorageException(StorageErrorKind.Authentication, _readOnlyReason);
         }
 
         // the last state of the list is shown at once; changes are queued while MatDo is away
         _opened = true;
+        PlansDays = index.GetState(DurationKey) is not null;
+        PersonId = index.GetState(PersonKey);
         MatDoMe me;
         try
         {
@@ -105,7 +119,9 @@ internal sealed class MatDoSource : ITaskSource
         catch (MatDoNotFoundException)
         {
             // a MatCloud that took MatDo's module away again (an emergency rollback), or a MatDo without the app API: what this computer knows stays shown
-            _readOnlyReason = _endpoint.IsMatCloud ? "Diese ThixCloud bietet MatDo nicht mehr an. Die Liste wird nur gezeigt." : "Dieser MatDo kennt die App-Schnittstelle nicht.";
+            _readOnlyReason = _endpoint.IsMatCloud
+                ? T("Diese MatCloud bietet MatDo nicht mehr an. Die Liste wird nur gezeigt.", "This MatCloud no longer offers MatDo. The list is only shown.")
+                : T("Dieser MatDo kennt die App-Schnittstelle nicht.", "This MatDo does not know the interface for apps.");
             throw new StorageException(StorageErrorKind.Unknown, _readOnlyReason);
         }
         catch (BusinessException ex)
@@ -120,6 +136,12 @@ internal sealed class MatDoSource : ITaskSource
         }
 
         index.SetState("matdo-account", me.Name);
+        _features = me.Features;
+        _userId = me.Id;
+        PlansDays = me.Features.Contains("duration");
+        PersonId = me.Id;
+        index.SetState(DurationKey, PlansDays ? "1" : null);
+        index.SetState(PersonKey, me.Id);
         if (FollowsEvents)
         {
             _ = Task.Run(FollowEventsAsync, CancellationToken.None);
@@ -404,8 +426,117 @@ internal sealed class MatDoSource : ITaskSource
         return await SendOrQueueAsync(index, new QueuedChange { Method = "DELETE", Path = $"tasks/{task.Id}/comments/{commentId}", Answer = "task" }, local, cancellationToken);
     }
 
+    // ---- Attachments (docs/ATTACHMENTS.md › MatDo server): the field attachments of a task, the bytes at attachments/{id} ----------------------------
+
+    /// <summary>
+    /// A MatDo without the feature <c>attachments</c> (older than its app API with attachments) takes none. Attachments need the connection: an upload is not
+    /// queued (25 MB in queue.json would be no queue), the page says so.
+    /// </summary>
+    public string? AttachmentsUnavailableReason => _features is { } features && !features.Contains("attachments")
+        ? T("Dieser MatDo-Server kann noch keine Anhänge – aktualisiere MatDo.", "This MatDo server cannot take attachments yet – update MatDo.")
+        : null;
+
+    public Task<IReadOnlyList<AttachedFile>> AttachmentsAsync(LibraryIndex index, string taskId, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<AttachedFile>>(index.Find<TaskItem>(taskId) is { } task ? FilesOf(task) : []);
+
+    public async Task<AttachedFile> AddAttachmentAsync(LibraryIndex index, TaskItem task, string name, Stream content, CancellationToken cancellationToken)
+    {
+        EnsureWritable();
+        if (task.Id.StartsWith(LocalPrefix, StringComparison.Ordinal))
+        {
+            throw new BusinessException(T("Die Aufgabe ist noch nicht bei MatDo angekommen – Dateien hängst du an, sobald die Verbindung wieder da ist.",
+                "The task has not reached MatDo yet – attach files once the connection is back."));
+        }
+
+        var before = (task.Attachments ?? []).Select(attachment => attachment.Id).ToHashSet(StringComparer.Ordinal);
+        var saved = await TransferAsync(() => Transfer.UploadAttachmentAsync(task.Id, name, content, cancellationToken));
+        Put(index, saved);
+        index.Save();
+        return FilesOf(saved).LastOrDefault(file => !before.Contains(file.Id))
+            ?? throw new StorageException(StorageErrorKind.Unknown, T("MatDo hat den Anhang nicht zurückgemeldet.", "MatDo did not report the attachment back."));
+    }
+
+    public async Task RemoveAttachmentAsync(LibraryIndex index, AttachedFile attachment, CancellationToken cancellationToken)
+    {
+        EnsureWritable();
+        var answer = await TransferAsync(() => _client.SendForAnswerAsync(HttpMethod.Delete, $"attachments/{Uri.EscapeDataString(attachment.Id)}", null, cancellationToken));
+        if (answer is { ValueKind: JsonValueKind.Object } element && element.Deserialize<TaskItem>(LibraryFiles.Options) is { } saved)
+        {
+            Put(index, saved);
+            index.Save();
+        }
+
+        DropCached(attachment);
+    }
+
+    /// <summary>The file of an attachment on this computer: downloaded once into the cache of the list (<c>attachments/&lt;id&gt;/&lt;name&gt;</c>), then taken from there.</summary>
+    public async Task<string> LocalFileOfAsync(AttachedFile attachment, CancellationToken cancellationToken)
+    {
+        var file = CacheFileOf(attachment);
+        if (File.Exists(file) && new FileInfo(file).Length == attachment.Size)
+        {
+            return file;
+        }
+
+        await TransferAsync(async () =>
+        {
+            await Transfer.DownloadAttachmentAsync(attachment.Id, file, cancellationToken);
+            return true;
+        });
+        return file;
+    }
+
+    /// <summary>The attachments of a task of the feed; only one's own can be removed.</summary>
+    private List<AttachedFile> FilesOf(TaskItem task) =>
+    [
+        .. (task.Attachments ?? []).Select(attachment => new AttachedFile(task.Id, attachment.Id, attachment.Name, attachment.Size, attachment.CreatedAt,
+            attachment.CreatedBy, attachment.CreatedById is null || _userId is null || attachment.CreatedById == _userId)),
+    ];
+
+    /// <summary>The client of the transfers: the same server and token with a timeout for 25 MB on a slow line.</summary>
+    private MatDoClient Transfer => _transfer ??= MatDoClient.Create(_endpoint, TimeSpan.FromMinutes(10));
+
+    /// <summary>A transfer needs the connection: an unreachable MatDo says so in a sentence (nothing is queued).</summary>
+    private async Task<TResult> TransferAsync<TResult>(Func<Task<TResult>> call)
+    {
+        try
+        {
+            return await CallAsync(call);
+        }
+        catch (MatDoNotFoundException)
+        {
+            throw new BusinessException(T("Das gibt es in MatDo nicht mehr.", "This no longer exists in MatDo."));
+        }
+        catch (StorageException ex) when (ex.Kind == StorageErrorKind.Unreachable)
+        {
+            throw new BusinessException(F("Anhänge brauchen die Verbindung zu MatDo – {0}", "Attachments need the connection to MatDo – {0}", ex.Message));
+        }
+    }
+
+    private string CacheFileOf(AttachedFile attachment)
+    {
+        var id = new string(attachment.Id.Where(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_').ToArray());
+        return Path.Combine(AppPaths.LibraryDirectory(Library.Id), "attachments", id.Length == 0 ? "x" : id, LibraryLayout.SafeFileName(attachment.Name));
+    }
+
+    private void DropCached(AttachedFile attachment)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(CacheFileOf(attachment))!;
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"Attachment cache of {Library.Id}: {ex.GetType().Name}");
+        }
+    }
+
     public Task<ListSettings> SaveSettingsAsync(LibraryIndex index, ListSettings settings, CancellationToken cancellationToken)
-        => throw new BusinessException("Die Schlüsselwörter einer MatDo-Liste stellst du in MatDo ein (Einstellungen › Schlüsselwörter).");
+        => throw new BusinessException(T("Die Schlüsselwörter einer MatDo-Liste stellst du in MatDo ein (Einstellungen › Schlüsselwörter).", "You set the keywords of a MatDo list in MatDo (Settings › Keywords)."));
 
     public async Task<TaskItem?> QuickAddAsync(LibraryIndex index, QuickAddRequest request, CancellationToken cancellationToken)
     {
@@ -432,6 +563,11 @@ internal sealed class MatDoSource : ITaskSource
             body["dueDate"] = due.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
+        if (request.DueTime is { } time)
+        {
+            body["dueTime"] = time.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+
         // offline: the text as it is, MatDo reads it when it gets it
         var inbox = index.All<TaskProject>().FirstOrDefault(project => project.IsInbox);
         var temp = new TaskItem
@@ -442,6 +578,7 @@ internal sealed class MatDoSource : ITaskSource
             SectionId = request.SectionId,
             ParentId = request.ParentId,
             DueDate = request.DueDate,
+            DueTime = request.DueTime,
             Source = TaskSources.Offline,
             CreatedAt = AppClock.Now,
             UpdatedAt = AppClock.Now,
@@ -464,6 +601,7 @@ internal sealed class MatDoSource : ITaskSource
                 Content = parsed.Content,
                 DueDate = parsed.DueDate,
                 DueTime = parsed.DueTime,
+                DurationMinutes = parsed.DurationMinutes,
                 Recurrence = parsed.Recurrence,
                 RecurrenceText = parsed.RecurrenceText,
                 Priority = parsed.Priority,
@@ -499,6 +637,7 @@ internal sealed class MatDoSource : ITaskSource
     {
         _stop.Cancel();
         _client.Dispose();
+        _transfer?.Dispose();
         _gate.Dispose();
         _stop.Dispose();
     }
@@ -563,11 +702,11 @@ internal sealed class MatDoSource : ITaskSource
                 return (T)record;
             }
 
-            return allowEmpty ? default! : throw new StorageException(StorageErrorKind.Unknown, "MatDo hat eine leere Antwort geschickt.");
+            return allowEmpty ? default! : throw new StorageException(StorageErrorKind.Unknown, CoreLanguage.T("MatDo hat eine leere Antwort geschickt.", "MatDo sent an empty answer."));
         }
         catch (StorageException ex) when (ex.Kind == StorageErrorKind.Unreachable)
         {
-            throw new BusinessException($"Projekte und Labels einer MatDo-Liste ändern sich nur mit Verbindung: {ex.Message}");
+            throw new BusinessException(F("Projekte und Labels einer MatDo-Liste ändern sich nur mit Verbindung: {0}", "Projects and labels of a MatDo list only change with a connection: {0}", ex.Message));
         }
     }
 

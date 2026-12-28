@@ -33,27 +33,28 @@ object **400** `invalid_body`. Ids may be sent as strings or numbers; field name
 
 | Call | Answer |
 |---|---|
-| `GET me` | `{ "id", "name", "email", "timeZone", "language", "today": "2026-12-09", "keywords": { … as Settings }, "features": ["quick", "parse", "teams", "comments", "events"] }` |
+| `GET me` | `{ "id", "name", "email", "timeZone", "language", "today": "2026-12-09", "keywords": { … as Settings }, "features": ["quick", "parse", "teams", "comments", "events", "attachments", "duration"], "limits": { "attachmentBytes", "attachmentsPerTask", "attachmentBytesPerPerson" } }` (a MatDo without `attachments` takes none: the tab says so; one without `duration` keeps neither `durationMinutes` nor `plannedAt`: no length and no timeline are offered) |
 | `GET changes?since=<cursor>` | the changes after the cursor – see below |
 | `GET tasks/completed?before=<moment>&limit=100` | completed tasks older than what `changes` carries, newest first |
 | `POST projects` `{ Project }` · `PATCH projects/{id}` · `DELETE projects/{id}` | a project (201 when made; `sections` in the body of `POST` are made with it, as names or `{ name, sortOrder }`; `teamId` is read only; `view` – `list`, `board`, `calendar` – may be changed by everyone who sees the project, a `PATCH` with only `view` is never 403); `DELETE` with its tasks (soft delete as in MatDo) → 204; the inbox cannot be renamed, moved, archived or deleted (`409 inbox`) |
 | `POST projects/{id}/sections` `{ name }` · `PATCH sections/{id}` · `DELETE sections/{id}` | sections (their tasks keep the project, lose the section) → the project |
 | `POST labels` · `PATCH labels/{id}` · `DELETE labels/{id}` | labels (201 when made, 204 for `DELETE`; one word: spaces become `-`; a name the person has already is 422 `name`) |
 | `POST tasks` `{ Task, "clientId": "<uuid>" }` | a task from fields → 201 the task. The same `clientId` of the same person again gives the same task (200; offline queues retry); 404 when that task was deleted meanwhile |
-| `POST tasks/quick` `{ "text", "projectId"?, "sectionId"?, "parentId"?, "dueDate"?, "clientId"? }` | the quick add of the server (its parser, the person's keywords; defaults lose against the text, as in MatDo's dialog) → 201 the task; `clientId` as for `POST tasks` |
-| `POST parse` `{ "text" }` | what the parser reads, for live marks: `{ "content", "dueDate", "dueTime", "recurrence", "recurrenceText", "priority", "projectId", "projectName", "sectionId", "sectionName", "labels": [names], "deadlineDate", "description", "marks": [ { "start", "length", "kind" } ] }` |
+| `POST tasks/quick` `{ "text", "projectId"?, "sectionId"?, "parentId"?, "dueDate"?, "dueTime"?, "clientId"? }` | the quick add of the server (its parser, the person's keywords; defaults lose against the text, as in MatDo's dialog; `dueTime` – a free time of the timeline – counts with `dueDate` and only while the text names no day of its own) → 201 the task; `clientId` as for `POST tasks` |
+| `POST parse` `{ "text" }` | what the parser reads, for live marks: `{ "content", "dueDate", "dueTime", "durationMinutes", "recurrence", "recurrenceText", "priority", "projectId", "projectName", "sectionId", "sectionName", "labels": [names], "deadlineDate", "description", "marks": [ { "start", "length", "kind" } ] }` |
 | `PATCH tasks/{id}` | changes only the fields in the body (`null` clears); `labels` = the full list of label ids; `labelNames` = names (new ones made when the person lets MatDo make labels; alone they are the full list, with `labels` they add to it); only the person's own labels are named and set (those other team members put on a shared task stay); `projectId`/`sectionId`/`parentId` move (sub-tasks along) → the task |
 | `POST tasks/{id}/complete` · `POST tasks/{id}/reopen` | through `TaskService.CompleteAsync`/`ReopenAsync` (history, repetition, rotation, sub-tasks) → the task as it is now (a repeating one with its next date) |
 | `DELETE tasks/{id}` | with its sub-tasks → 204 |
 | `POST tasks/reorder` `{ "ids": [ … ] }` | the order within one list → 204 |
 | `POST tasks/{id}/comments` `{ "text" }` · `DELETE tasks/{id}/comments/{commentId}` | comments → the task |
+| `POST tasks/{id}/attachments?name=<file name>` (the bytes as the body, `application/octet-stream`) · `GET attachments/{id}` · `DELETE attachments/{id}` | attachments ([ATTACHMENTS.md](ATTACHMENTS.md)) → 201 the task with them · the bytes · the task. 413 `too_large`, 422 `name` (a program), `body` (empty), `attachments` (50 already), 507 `quota` (1 GB a person), 403 for another person's attachment. Never queued offline: an upload and a download need the connection. A download goes into the cache of the list on this computer (`attachments/<id>/<name>` beside `index.json`) and is opened from there |
 | `GET projects/{id}/members` | the members of a team project `[ { "id", "name" } ]` (for the assignee) |
 | `GET events` | Server-Sent Events: `event: changed` whenever a project or task the person sees changed elsewhere (MatDo's `LiveService`), a ping every 25 s |
 
 Every change through this API goes the way of MatDo's pages (the same services, `LiveService.TasksChangedAsync`, the stamp), so an open MatDo window
 shows it at once; the source of a task made here is `App` (desktop) or `Mobile` (the iPhone app, client `matdo-ios`; `matdo-ios`, its name before, counts too).
 
-`marks` of `parse`: `kind` is `date`, `time`, `recurrence`, `project`, `section`, `label`, `priority`, `deadline` or `description`; positions count UTF-16 units.
+`marks` of `parse`: `kind` is `date`, `time`, `duration`, `recurrence`, `project`, `section`, `label`, `priority`, `deadline` or `description`; positions count UTF-16 units.
 
 ## The change feed
 
@@ -72,23 +73,23 @@ named in the person's language ("Eingang" / "Inbox"). A task's `labels` are the 
 
 A client syncs at the start, every 30 s while it is open (or at once on an `events` message), and after each of its own changes.
 
-## On a MatCloud: the ThixCloud list
+## On a MatCloud: the MatCloud list
 
 A MatCloud with MatDo's module (MatDesign `docs/PRODUCT-MODULES.md` section 4; MatDo `docs/APP-API.md`) serves the **same API** for the account's
-ThixCloud list – the same calls, bodies, errors and change feed, `events` (SSE), `tasks/quick`, `parse` and teams included. Only the access differs:
+MatCloud list – the same calls, bodies, errors and change feed, `events` (SSE), `tasks/quick`, `parse` and teams included. Only the access differs:
 
 | | MatDo server | MatCloud with MatDo's module |
 |---|---|---|
 | Base | `<MatDo>/api/apps/v1` | `<cloud>/api/v1/do` |
-| Token | the device token of MatDo's sign-in in the browser (`mdo_…`) | the device token this computer already has for MatCloud's app `do` (the ThixCloud connection, the same `CloudClient` uses) |
+| Token | the device token of MatDo's sign-in in the browser (`mdo_…`) | the device token this computer already has for MatCloud's app `do` (the MatCloud connection, the same `CloudClient` uses) |
 | Headers | `Authorization: Bearer …` | `Authorization: Bearer …` and **`X-MatCloud-Protocol: 1`** on every request (MatCloud's device routes refuse a request without it) |
-| Sign-in | `device/start`, `device/poll` | none here: the sign-in is MatCloud's (Einstellungen › ThixCloud) |
+| Sign-in | `device/start`, `device/poll` | none here: the sign-in is MatCloud's (Einstellungen › MatCloud) |
 | 401 | the list is signed out | the device token is no longer valid: the **cloud connection** is signed out |
 | 403 | a team project the person may not manage | also: the app `do` is switched off for the account |
 | Errors | `{ "error", "message", "field"? }` | MatDo's endpoints the same; MatCloud's own guard in front of them `{ "message", "field"? }` (German) – the client reads both |
 
 `GET me` tells whether the module is there: **200** with MatDo's `me`, **404** on a MatCloud without it (the list stays mirrored through the general
-sync, [FORMAT.md › ThixCloud](FORMAT.md#thixcloud)). One more call exists for the move of the list:
+sync, [FORMAT.md › MatCloud](FORMAT.md#matcloud)). One more call exists for the move of the list:
 
 | Call | Answer |
 |---|---|

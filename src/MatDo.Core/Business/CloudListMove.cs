@@ -14,7 +14,7 @@ using MatDo.Core.Sources;
 namespace MatDo.Core.Business;
 
 /// <summary>
-/// The ThixCloud list becomes a MatDo list on the MatCloud (MatDesign docs/PRODUCT-MODULES.md sections 4 and 5; docs/FORMAT.md › ThixCloud). Every round of the
+/// The MatCloud list becomes a MatDo list on the MatCloud (MatDesign docs/PRODUCT-MODULES.md sections 4 and 5; docs/FORMAT.md › MatCloud). Every round of the
 /// cloud sync asks <c>GET &lt;cloud&gt;/api/v1/do/me</c> – at the first round after the start, then every 15 minutes while it answers 404 (an older MatCloud: the
 /// list stays mirrored through the general sync, nothing changes). When MatDo's module answers, this computer moves its copy once:
 /// <list type="number">
@@ -129,7 +129,7 @@ internal static class CloudListMove
     }
 
     /// <summary>
-    /// This computer signed in at a MatCloud. The ThixCloud list that is MatDo's on the same MatCloud and account stays so (what waits in its queue goes up
+    /// This computer signed in at a MatCloud. The MatCloud list that is MatDo's on the same MatCloud and account stays so (what waits in its queue goes up
     /// with the new token; an open one is opened again with it); on another MatCloud or account it starts again as a mirrored list in a new folder (the
     /// next round asks that MatCloud).
     /// </summary>
@@ -142,7 +142,7 @@ internal static class CloudListMove
 
         var directory = AppPaths.LibraryDirectory(list.Id);
         var moved = LibraryFiles.ReadJson<MoveRecord>(Path.Combine(directory, "matcloud.json"));
-        var same = string.Equals(list.ServerUrl, serverUrl, StringComparison.OrdinalIgnoreCase)
+        var same = CloudSyncService.IsSameServer(list.ServerUrl, serverUrl)
             && (moved?.UserName is not { Length: > 0 } before || string.Equals(before, userName, StringComparison.OrdinalIgnoreCase));
         var wasOpen = LibraryService.Current?.Id == list.Id;
         if (wasOpen)
@@ -162,7 +162,7 @@ internal static class CloudListMove
                 }
             }
 
-            Log.Info($"The ThixCloud list was MatDo's on {list.ServerUrl}; signed in at {serverUrl} it is mirrored again until that MatCloud answers");
+            Log.Info($"The MatCloud list was MatDo's on {list.ServerUrl}; signed in at {serverUrl} it is mirrored again until that MatCloud answers");
             LibraryService.RaiseListChanged();
         }
 
@@ -217,7 +217,8 @@ internal static class CloudListMove
         var backup = BackUp(list.FolderPath);
         AppStore.SaveLibrary(list with { FolderPath = "", ServerUrl = serverUrl, AccountName = accountName, UpdateDate = AppClock.Now }, null, SyncState.LocalOnly);
         var directory = AppPaths.LibraryDirectory(list.Id);
-        foreach (var name in new[] { "index.json", "mirror.json", "queue.json", Replay.ProgressFileName })
+        CloudRecordMirror.Forget(list.Id);
+        foreach (var name in new[] { "index.json", "queue.json", Replay.ProgressFileName })
         {
             var file = Path.Combine(directory, name);
             if (File.Exists(file))
@@ -227,7 +228,7 @@ internal static class CloudListMove
         }
 
         LibraryFiles.WriteJson(Path.Combine(directory, "matcloud.json"), new MoveRecord(AppClock.Now, serverUrl, SettingsService.Get().Cloud.UserName, backup, replayed, [.. refused]));
-        Log.Info($"The ThixCloud list is a MatDo list on {serverUrl} now ({replayed} unsent records replayed, {refused.Count} refused); the old copy: {backup ?? "none"}");
+        Log.Info($"The MatCloud list is a MatDo list on {serverUrl} now ({replayed} unsent records replayed, {refused.Count} refused); the old copy: {backup ?? "none"}");
         LibraryService.RaiseListChanged();
     }
 
@@ -310,6 +311,12 @@ internal static class CloudListMove
                 {
                     if (Map(kind, record.Id) is { } id && !(kind == "project" && id == _inbox))
                     {
+                        if (IsKeptThere(record, id))
+                        {
+                            Log.Info($"Cloud list: {record.Collection}/{record.Id} was changed in MatDo after it was deleted here; it stays");
+                            continue;
+                        }
+
                         await StepAsync($"{kind}/{record.Id}#delete", record, async () =>
                         {
                             try
@@ -376,6 +383,7 @@ internal static class CloudListMove
             else
             {
                 var body = Fields(local, before, local.IsInbox);
+                KeepNewerThere(body, record, before, _feed.Projects.FirstOrDefault(project => project.Id == id), local.IsInbox);
                 if (body.Count > 0)
                 {
                     await StepAsync($"project/{record.Id}#patch", record, () => SendAsync<TaskProject>(HttpMethod.Patch, $"projects/{id}", body, cancellationToken));
@@ -384,7 +392,9 @@ internal static class CloudListMove
 
             // the sections: made here, renamed or moved, removed
             var baseSections = before?.Sections ?? [];
-            var onServer = _feed.Projects.FirstOrDefault(project => project.Id == id)?.Sections ?? [];
+            var projectThere = _feed.Projects.FirstOrDefault(project => project.Id == id);
+            var isNewerThere = IsNewerThere(record, projectThere);
+            var onServer = projectThere?.Sections ?? [];
             foreach (var section in local.Sections)
             {
                 var sectionId = Map("section", section.Id);
@@ -405,7 +415,8 @@ internal static class CloudListMove
                         }
                     });
                 }
-                else if (old is not null && (old.Name != section.Name || old.SortOrder != section.SortOrder))
+                else if (old is not null && (old.Name != section.Name || old.SortOrder != section.SortOrder)
+                    && !(isNewerThere && onServer.FirstOrDefault(candidate => candidate.Id == sectionId) is { } there && (there.Name != old.Name || there.SortOrder != old.SortOrder)))
                 {
                     await StepAsync($"section/{section.Id}#patch", record, () => SendAsync<TaskProject>(HttpMethod.Patch, $"sections/{sectionId}",
                         new JsonObject { ["name"] = section.Name, ["sortOrder"] = section.SortOrder }, cancellationToken));
@@ -440,6 +451,7 @@ internal static class CloudListMove
             }
 
             var body = Fields(local, before, isInbox: false);
+            KeepNewerThere(body, record, before, _feed.Labels.FirstOrDefault(label => label.Id == id), isInbox: false);
             if (body.Count > 0)
             {
                 await StepAsync($"label/{record.Id}#patch", record, () => SendAsync<TaskLabel>(HttpMethod.Patch, $"labels/{id}", body, cancellationToken));
@@ -492,8 +504,15 @@ internal static class CloudListMove
             var completed = (local.IsCompleted && !wasCompleted) || checkOffs > 0;
             var reopened = !completed && ((wasCompleted && !local.IsCompleted) || (before is not null && before.Completions.Count > local.Completions.Count));
 
+            // checked off, reopened or moved to another day in MatDo after that: once more would check off its next date
+            if (IsNewerThere(record, onServer) && before is not null && (onServer!.IsCompleted != before.IsCompleted || onServer.DueDate != before.DueDate))
+            {
+                completed = reopened = false;
+            }
+
             // a check-off (or reopen) moves the date itself: only what the person changed besides goes in the PATCH
             var body = Fields(local, before, isInbox: false);
+            KeepNewerThere(body, record, before, onServer, isInbox: false);
             if (completed || reopened)
             {
                 foreach (var field in MovedWithCheckOff)
@@ -554,6 +573,62 @@ internal static class CloudListMove
             return new Guid(bytes).ToString("D");
         }
 
+        // ---- What somebody changed in MatDo meanwhile --------------------------------------------------------------
+
+        /// <summary>
+        /// MatDo's version is later than this computer's. That alone says little – MatCloud's move stamped every record with its own time –, only together with
+        /// a value that is not the base's any more: then somebody changed it in MatDo after it was changed here.
+        /// </summary>
+        private static bool IsNewerThere(CloudRecordMirror.UnsentRecord record, ITaskRecord? there) => there is not null && (record.At is not { } at || there.UpdatedAt > at);
+
+        /// <summary>An old state of this computer never goes over a newer change: takes out of <paramref name="body"/> what was changed in MatDo later than here.</summary>
+        private void KeepNewerThere<T>(JsonObject body, CloudRecordMirror.UnsentRecord record, T? before, T? there, bool isInbox)
+            where T : class, ITaskRecord
+        {
+            if (before is null || !IsNewerThere(record, there))
+            {
+                return;
+            }
+
+            foreach (var name in ChangedThere(before, there!, isInbox).Where(body.ContainsKey).ToList())
+            {
+                Log.Info($"Cloud list: {name} of {record.Collection}/{record.Id} was changed in MatDo later than here; MatDo's stays");
+                body.Remove(name);
+            }
+        }
+
+        /// <summary>A record deleted here was changed in MatDo after that (or nobody knows when it was deleted): it stays. Its place in the order is no change.</summary>
+        private bool IsKeptThere(CloudRecordMirror.UnsentRecord record, string id)
+        {
+            return record.Base is { } json && record.Collection switch
+            {
+                CloudRecordMirror.Projects => IsKept(LibraryFiles.FromJson<TaskProject>(json), _feed.Projects.FirstOrDefault(project => project.Id == id)),
+                CloudRecordMirror.Labels => IsKept(LibraryFiles.FromJson<TaskLabel>(json), _feed.Labels.FirstOrDefault(label => label.Id == id)),
+                CloudRecordMirror.Tasks => IsKept(LibraryFiles.FromJson<TaskItem>(json), _feed.Tasks.FirstOrDefault(task => task.Id == id)),
+                _ => false,
+            };
+
+            bool IsKept<T>(T? before, T? there)
+                where T : class, ITaskRecord => before is not null && IsNewerThere(record, there)
+                    && (ChangedThere(before, there!, isInbox: false).Any(name => name != "sortOrder")
+                        || (before is TaskItem task && there is TaskItem now && (task.IsCompleted != now.IsCompleted || now.Comments.Count > task.Comments.Count)));
+        }
+
+        /// <summary>The fields in which MatDo's version is not the base any more (the base with MatDo's ids).</summary>
+        private List<string> ChangedThere<T>(T before, T there, bool isInbox)
+            where T : class
+        {
+            var was = Fields(before, null, isInbox);
+            var now = JsonSerializer.SerializeToNode(there, LibraryFiles.Options) as JsonObject ?? [];
+            return [.. was.Select(pair => pair.Key).Union(now.Select(pair => pair.Key))
+                .Where(name => !MatDoSource.ServerOnlyFields.Contains(name) && !JsonNode.DeepEquals(Sorted(was[name]), Sorted(now[name])))];
+
+            // (the order of the labels says nothing)
+            static JsonNode? Sorted(JsonNode? value) => value is JsonArray list
+                ? new JsonArray([.. list.Select(node => node?.ToJsonString() ?? "").Order(StringComparer.Ordinal).Select(text => (JsonNode)JsonValue.Create(text)!)])
+                : value;
+        }
+
         // ---- Bodies and ids ----------------------------------------------------------------------------------------
 
         /// <summary>
@@ -608,7 +683,6 @@ internal static class CloudListMove
             return body;
         }
 
-        /// <summary>MatDo's id of a record of the general sync: one made by this replay, else the one MatDo moved (<c>legacy-ids</c>; the inbox is MatDo's).</summary>
         /// <summary>
         /// MatDo's id of a record MatCloud moved (<c>legacy-ids</c>; the inbox is MatDo's) – null for one made here and never pushed, also when an earlier try
         /// of this move made it already (that one is never changed again with all its fields).
@@ -616,6 +690,7 @@ internal static class CloudListMove
         private string? Moved(string kind, string old)
             => _legacy.GetValueOrDefault($"{kind}/{old}") ?? (kind == "project" && old == FolderSource.InboxId ? _inbox : null);
 
+        /// <summary>MatDo's id of a record of the general sync: one made by this replay, else the one MatDo moved (<c>legacy-ids</c>; the inbox is MatDo's).</summary>
         private string? Map(string kind, string? old)
         {
             if (string.IsNullOrEmpty(old))
@@ -631,8 +706,8 @@ internal static class CloudListMove
         {
             var answer = await client.SendForAnswerAsync(method, path, body, cancellationToken);
             return answer is { ValueKind: JsonValueKind.Object } element
-                ? element.Deserialize<T>(LibraryFiles.Options) ?? throw new StorageException(StorageErrorKind.Unknown, "MatDo hat eine leere Antwort geschickt.")
-                : throw new StorageException(StorageErrorKind.Unknown, "MatDo hat eine leere Antwort geschickt.");
+                ? element.Deserialize<T>(LibraryFiles.Options) ?? throw new StorageException(StorageErrorKind.Unknown, T("MatDo hat eine leere Antwort geschickt.", "MatDo sent an empty answer."))
+                : throw new StorageException(StorageErrorKind.Unknown, T("MatDo hat eine leere Antwort geschickt.", "MatDo sent an empty answer."));
         }
 
         /// <summary>

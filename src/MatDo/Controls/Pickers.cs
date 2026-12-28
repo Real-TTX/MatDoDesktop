@@ -14,7 +14,7 @@ namespace MatDo.Controls;
 public sealed record CardChoice(string Key, string Icon, string Title, string Description);
 
 /// <summary>
-/// A choice among a few options as cards side by side (the kind of a list: ThixCloud, Ordner, Netzwerkfreigabe, MatDo): icon, title and a short
+/// A choice among a few options as cards side by side (the kind of a list: MatCloud, Ordner, Netzwerkfreigabe, MatDo): icon, title and a short
 /// explanation; the chosen card has the accent tint and line. Keys and arrows move the choice like in a list.
 /// </summary>
 public sealed class ChoiceCards : ListBox

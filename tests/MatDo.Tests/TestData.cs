@@ -22,7 +22,7 @@ internal sealed class TestData : IDisposable
         LibraryService.Close();
         Database.Close();
         TokenStore.UseMemoryForTests(true);
-        CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real ThixLauncher left
+        CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real MatLauncher left
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         CloudClient.HandlerForTests = null;
         MatDoClient.HandlerForTests = null;

@@ -72,9 +72,9 @@ internal static class TaskCells
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 1, 0, 0),
         }.Themed("MatButton.Icon");
-        var name = task.IsCompleted ? $"„{task.Content}“ wieder öffnen" : task.IsRepeating ? $"„{task.Content}“ erledigen (wiederholt sich)" : $"„{task.Content}“ erledigen";
+        var name = task.IsCompleted ? F("„{0}“ wieder öffnen", "Reopen “{0}”", task.Content) : task.IsRepeating ? F("„{0}“ erledigen (wiederholt sich)", "Complete “{0}” (repeats)", task.Content) : F("„{0}“ erledigen", "Complete “{0}”", task.Content);
         Avalonia.Automation.AutomationProperties.SetName(button, name);
-        ToolTip.SetTip(button, task.IsCompleted ? "Wieder öffnen" : "Erledigen");
+        ToolTip.SetTip(button, task.IsCompleted ? T("Wieder öffnen", "Reopen") : T("Erledigen", "Complete"));
         return button;
     }
 
@@ -88,6 +88,10 @@ internal static class TaskCells
             var colour = task.IsCompleted ? "Mat.TextMuted" : due < today ? "Mat.DangerText" : due == today ? "Mat.SuccessText" : due == today.AddDays(1) ? "Mat.WarningText" : "Mat.TextMuted";
             chips.Children.Add(Chip("calendar", TaskFormat.Due(task, today), colour));
         }
+        else if (task.DurationMinutes is { } minutes)
+        {
+            chips.Children.Add(Chip("clock", Dates.Duration(minutes), "Mat.TextMuted"));
+        }
 
         if (task.IsRepeating)
         {
@@ -99,7 +103,7 @@ internal static class TaskCells
 
         if (task.DeadlineDate is { } deadline)
         {
-            chips.Children.Add(Chip("alert", "Frist " + Dates.Relative(deadline, today), deadline < today && !task.IsCompleted ? "Mat.DangerText" : "Mat.TextMuted"));
+            chips.Children.Add(Chip("alert", T("Frist ", "Deadline ") + Dates.Relative(deadline, today), deadline < today && !task.IsCompleted ? "Mat.DangerText" : "Mat.TextMuted"));
         }
 
         if (task.Comments.Count > 0)
@@ -164,7 +168,7 @@ internal static class TaskCells
     /// <summary>The resources of a mark of the quick add (the parser's kinds, like MatDo's colours).</summary>
     public static string MarkColor(TokenKind kind) => kind switch
     {
-        TokenKind.Date or TokenKind.Time or TokenKind.Recurrence => "Mat.Success",
+        TokenKind.Date or TokenKind.Time or TokenKind.Duration or TokenKind.Recurrence => "Mat.Success",
         TokenKind.Project or TokenKind.Section => "Mat.Info",
         TokenKind.Label => "Mat.Warning",
         TokenKind.Priority or TokenKind.Deadline => "Mat.Danger",

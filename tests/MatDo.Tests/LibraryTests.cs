@@ -2,6 +2,7 @@ using MatDo.Core.Business;
 using MatDo.Core.Files;
 using MatDo.Core.Infrastructure;
 using MatDo.Core.Models;
+using MatDo.Core.Sources;
 
 namespace MatDo.Tests;
 
@@ -145,6 +146,63 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal(AppClock.Today.AddDays(3), onDisk.DueDate);
     }
 
+    /// <summary>Ben renamed the task and so its file; Anna's list has not looked again yet when she saves.</summary>
+    [Fact]
+    public async Task A_save_right_after_another_computer_renamed_the_task_keeps_both()
+    {
+        var library = await _data.OpenNewAsync();
+        var folder = LibraryService.CurrentRoot!;
+        var task = await TestData.TaskAsync("Angebot schreiben");
+
+        _data.UseComputer("ben-pc");
+        await TestData.OpenFolderAsync(folder);
+        var onBen = TaskService.Find(task.Id)!;
+        await TaskService.SaveAsync(onBen with { Content = "Angebot Becker" }, onBen);
+
+        _data.UseComputer("anna-pc");
+        await LibraryService.OpenAsync(library.Id);
+        var saved = await TaskService.SaveAsync(task with { Priority = 1 }, task);
+        Assert.Equal("Angebot Becker", saved.Content);
+        Assert.Equal(1, saved.Priority);
+        Assert.Equal(["Angebot Becker.json"], Directory.GetFiles(Path.Combine(folder, "Aufgaben"), "*.json", SearchOption.AllDirectories).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task The_journals_tell_when_a_task_was_deleted_last()
+    {
+        await _data.OpenNewAsync();
+        var root = LibraryService.CurrentRoot!;
+        var at = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.FromHours(1));
+        AppClock.Pin(at);
+        var task = await TestData.TaskAsync("Milch");
+        var file = TestData.FileOf(task.Id);
+        await TaskService.DeleteAsync(task);
+        Assert.Equal(at, LibraryJournal.Deletions(root)[task.Id]);
+
+        // put back by hand, and deleted again
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.Move(Directory.GetFiles(LibraryLayout.TrashDirectory(root), "Milch.json", SearchOption.AllDirectories).Single(), file);
+        await LibraryService.ScanAsync();
+        AppClock.Pin(at.AddMinutes(5));
+        await TaskService.DeleteAsync(TaskService.Find(task.Id)!);
+        Assert.Equal(at.AddMinutes(5), LibraryJournal.Deletions(root)[task.Id]);
+    }
+
+    /// <summary>Who looks for changes knows a file by its size and its time: two versions written within one tick of the clock have different times.</summary>
+    [Fact]
+    public void A_file_written_again_at_once_shows_that_it_changed()
+    {
+        var file = _data.Path_("Einstellungen.json");
+        var stamps = new List<string>();
+        for (var number = 100; number < 200; number++)
+        {
+            LibraryFiles.WriteJson(file, number);
+            stamps.Add(FolderSource.StampOf(new FileInfo(file)));
+        }
+
+        Assert.Equal(stamps.Count, stamps.Distinct().Count());
+    }
+
     [Fact]
     public async Task A_repeating_task_moves_on_and_its_history_grows()
     {
@@ -273,6 +331,24 @@ public sealed class LibraryTests : IDisposable
         Assert.False(LibraryService.CanWrite);
         Assert.NotNull(LibraryService.ReadOnlyReason);
         await Assert.ThrowsAsync<BusinessException>(() => TestData.TaskAsync("geht nicht"));
+    }
+
+    [Fact]
+    public async Task A_check_off_of_a_repeating_task_that_was_moved_since_says_so_when_it_cannot_be_taken_back()
+    {
+        await _data.OpenNewAsync();
+        var repeating = await TaskService.SaveAsync(TaskService.New() with { Content = "Wochenbericht", DueDate = AppClock.Today, Recurrence = "w:1" }, null);
+        var moved = await TaskService.CompleteAsync(repeating);
+        Assert.Equal(AppClock.Today.AddDays(7), moved.DueDate);
+        moved = await TaskService.ScheduleOnAsync(moved, AppClock.Today.AddDays(9));
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => TaskService.ReopenAsync(moved));
+        Assert.Equal(FolderSource.MovedSince, error.Message);
+
+        // an open task without any check-off is simply not done
+        var open = await TestData.TaskAsync("Offen");
+        error = await Assert.ThrowsAsync<BusinessException>(() => TaskService.ReopenAsync(open));
+        Assert.Equal("Diese Aufgabe ist nicht erledigt.", error.Message);
     }
 
     [Fact]

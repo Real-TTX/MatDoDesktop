@@ -39,7 +39,7 @@ internal sealed class TaskSidebar : Border
     private readonly StackPanel _main = new() { Spacing = 2 };
     private readonly StackPanel _projects = new() { Spacing = 1 };
     private readonly StackPanel _bottom = new() { Spacing = 2 };
-    private readonly Button _addProject = AddButton("Neues Projekt");
+    private readonly Button _addProject = AddButton(T("Neues Projekt", "New project"));
     private readonly TextBlock _versionText = new() { TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly Button _version = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _updateText = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
@@ -59,18 +59,18 @@ internal sealed class TaskSidebar : Border
         this.Use(BackgroundProperty, "Mat.NavBg");
         this.Use(BorderBrushProperty, "Mat.Border");
         var command = Ui.CommandKey.Name;
-        _main.Children.Add(Counted(Item(InboxKey, "archive", "Eingang", $"{command}+1"), InboxKey));
-        _main.Children.Add(Counted(Item(TodayKey, "calendar", "Heute", $"{command}+2"), TodayKey));
-        _main.Children.Add(Item(UpcomingKey, "list", "Demnächst", $"{command}+3"));
-        _main.Children.Add(Item(FiltersKey, "filter", "Filter & Labels", $"{command}+4"));
-        _main.Children.Add(Item(CompletedKey, "check-circle", "Erledigt", $"{command}+5"));
-        var title = new TextBlock { Text = "Projekte", FontSize = MatTokens.Type.FsXs, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 4, 0, 4) }.Themed("MatText.Muted");
+        _main.Children.Add(Counted(Item(InboxKey, "archive", T("Eingang", "Inbox"), $"{command}+1"), InboxKey));
+        _main.Children.Add(Counted(Item(TodayKey, "calendar", T("Heute", "Today"), $"{command}+2"), TodayKey));
+        _main.Children.Add(Item(UpcomingKey, "list", T("Demnächst", "Upcoming"), $"{command}+3"));
+        _main.Children.Add(Item(FiltersKey, "filter", T("Filter & Labels", "Filters & labels"), $"{command}+4"));
+        _main.Children.Add(Item(CompletedKey, "check-circle", T("Erledigt", "Completed"), $"{command}+5"));
+        var title = new TextBlock { Text = T("Projekte", "Projects"), FontSize = MatTokens.Type.FsXs, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 4, 0, 4) }.Themed("MatText.Muted");
         _projectsHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { title, Ui.Cell(_addProject, 0, 1) } };
         _addProject.Click += (_, _) => AddProjectRequested?.Invoke(this, EventArgs.Empty);
-        _bottom.Children.Add(Item(ProjectsKey, "folder", "Projekte verwalten"));
-        _bottom.Children.Add(Item(LibrariesKey, "database", "Listen"));
+        _bottom.Children.Add(Item(ProjectsKey, "folder", T("Projekte verwalten", "Manage projects")));
+        _bottom.Children.Add(Item(LibrariesKey, "database", T("Listen", "Lists")));
         _bottom.Children.Add(Line());
-        _bottom.Children.Add(Item(SettingsKey, "settings", "Einstellungen", $"{command}+,"));
+        _bottom.Children.Add(Item(SettingsKey, "settings", T("Einstellungen", "Settings"), $"{command}+,"));
 
         var scrolled = new StackPanel { Children = { _main, Line(), _projectsHeader, _projects } };
         var scroll = _scroll = new ScrollViewer { Content = scrolled, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Margin = new Thickness(0, 0, -8, 0), Padding = new Thickness(0, 0, 8, 0) };
@@ -90,7 +90,7 @@ internal sealed class TaskSidebar : Border
         dock.Children.Add(Ui.Docked(foot, Dock.Bottom));
         dock.Children.Add(scroll);
         Child = dock;
-        AutomationProperties.SetName(this, "Menü");
+        AutomationProperties.SetName(this, T("Menü", "Menu"));
         Refresh();
     }
 
@@ -133,7 +133,7 @@ internal sealed class TaskSidebar : Border
         set
         {
             _update.IsVisible = value is not null;
-            _updateText.Text = value is null ? "" : $"Update auf {value}";
+            _updateText.Text = value is null ? "" : F("Update auf {0}", "Update to {0}", value);
             Refresh();
         }
     }
@@ -358,8 +358,8 @@ internal sealed class TaskSidebar : Border
         ToolTip.SetTip(_version, MatVersion.Format(Version, Channel));
         _update.IsVisible = _updateText.Text is { Length: > 0 };
         _fold.Content = new MatIcon { Icon = "sidebar", Size = 18 };
-        ToolTip.SetTip(_fold, _isFolded ? $"Menü öffnen ({FoldShortcut})" : $"Menü einklappen ({FoldShortcut})");
-        AutomationProperties.SetName(_fold, _isFolded ? "Menü öffnen" : "Menü einklappen");
+        ToolTip.SetTip(_fold, _isFolded ? F("Menü öffnen ({0})", "Open menu ({0})", FoldShortcut) : F("Menü einklappen ({0})", "Collapse menu ({0})", FoldShortcut));
+        AutomationProperties.SetName(_fold, _isFolded ? T("Menü öffnen", "Open menu") : T("Menü einklappen", "Collapse menu"));
         Grid.SetColumn(_fold, _isFolded ? 0 : 1);
         _version.IsVisible = !_isFolded;
     }

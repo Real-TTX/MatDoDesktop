@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
@@ -27,7 +28,8 @@ public sealed record UpdateManifest(
     [property: JsonPropertyName("publishedAt")] DateTimeOffset PublishedAt,
     [property: JsonPropertyName("packages")] Dictionary<string, UpdatePackage>? Packages = null);
 
-public sealed record UpdateCheckResult(bool IsUpdateAvailable, string Message, UpdateManifest? Manifest = null);
+/// <summary>What a check found. <paramref name="CanInstall"/>: MatDo can install the update itself; false: the person downloads it from the release page.</summary>
+public sealed record UpdateCheckResult(bool IsUpdateAvailable, string Message, UpdateManifest? Manifest = null, bool CanInstall = true);
 
 /// <summary>
 /// Over-the-air updates from GitHub releases. Each channel has one rolling release whose files every build
@@ -48,7 +50,9 @@ public static class UpdateService
 
     public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
 
-    private static readonly HttpClient Http = CreateHttpClient();
+    private static HttpClient Http = CreateHttpClient();
+    private static Func<string, CancellationToken, Task> _startInstaller = StartInstallerAsync;
+    private static Func<bool> _canReplaceProgram = CanReplaceProgram;
 
     public static DateTimeOffset? LastCheck { get; private set; }
 
@@ -68,15 +72,46 @@ public static class UpdateService
         $"https://github.com/{AppInfo.Repository}/releases/tag/{ReleaseTag(channel)}";
 
     /// <summary>A Mac app only updates itself as an app bundle (not when started with "dotnet run").</summary>
-    public static bool CanUpdate => !AppInfo.IsLocalBuild && !AccessPolicy.AreUpdatesDisabled &&
+    public static bool CanUpdate => !AppInfo.IsLocalBuild && !AccessPolicy.AreUpdatesDisabled && !LauncherLink.IsManaged &&
                                     (OperatingSystem.IsWindows() || (OperatingSystem.IsMacOS() && MacAppBundle.Current is not null));
+
+    /// <summary>
+    /// Whether an update may be installed without asking: MatDo can replace itself, and this build was not tried before. Nobody asks between the check and the
+    /// restart: a MatDo that comes back as the old build would else download the same package again, end itself again, and so on.
+    /// </summary>
+    public static bool MayInstallAutomatically(UpdateManifest manifest) => _canReplaceProgram() && !WasAttempted(manifest);
+
+    /// <summary>The installation of this build was started and the build that runs is still older: it failed.</summary>
+    private static bool WasAttempted(UpdateManifest manifest)
+    {
+        try
+        {
+            return File.Exists(AttemptMarker) && File.ReadAllText(AttemptMarker).Trim() == Attempt(manifest);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Before the installation starts: whatever stops it leaves the old build, which finds this line again.</summary>
+    private static void RememberAttempt(UpdateManifest manifest)
+    {
+        Directory.CreateDirectory(AppPaths.DataDirectory);
+        File.WriteAllText(AttemptMarker, Attempt(manifest));
+    }
+
+    private static string Attempt(UpdateManifest manifest) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{manifest.Channel} {manifest.BuildNumber}");
+
+    /// <summary>Beside the settings and not in the update folder, which may be emptied at a start.</summary>
+    private static string AttemptMarker => Path.Combine(AppPaths.DataDirectory, "update-attempt");
 
     public static async Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken = default)
     {
         AccessPolicy.EnsureUpdatesAllowed();
         if (AppInfo.IsLocalBuild)
         {
-            return Remember(new UpdateCheckResult(false, "Lokaler Build – keine automatischen Updates."));
+            return Remember(new UpdateCheckResult(false, T("Lokaler Build – keine automatischen Updates.", "Local build – no automatic updates.")));
         }
 
         try
@@ -84,24 +119,42 @@ public static class UpdateService
             var manifest = await Http.GetFromJsonAsync<UpdateManifest>(ManifestUrl(AppInfo.Channel), cancellationToken);
             if (manifest is null)
             {
-                return Remember(new UpdateCheckResult(false, "Update-Information ist leer."));
+                return Remember(new UpdateCheckResult(false, T("Update-Information ist leer.", "The update information is empty.")));
             }
 
             if (!IsNewer(manifest, AppInfo.Channel, AppInfo.BuildNumber))
             {
-                return Remember(new UpdateCheckResult(false, $"{AppInfo.DisplayName} ist aktuell."));
+                return Remember(new UpdateCheckResult(false, F("{0} ist aktuell.", "{0} is up to date.", AppInfo.DisplayName)));
             }
 
             return Remember(PackageFor(manifest, PlatformKey) is null
-                ? new UpdateCheckResult(false, $"Version {manifest.Version} gibt es noch nicht für dieses System ({PlatformKey}).")
-                : new UpdateCheckResult(true, $"Version {manifest.Version} ist verfügbar.", manifest));
+                ? new UpdateCheckResult(false, F("Version {0} gibt es noch nicht für dieses System ({1}).", "Version {0} is not available for this system yet ({1}).", manifest.Version, PlatformKey))
+                : Available(manifest));
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             Log.Warning($"Update check failed: {exception.Message}");
-            return Remember(new UpdateCheckResult(false, "Update-Prüfung fehlgeschlagen – keine Verbindung zu GitHub?"));
+            return Remember(new UpdateCheckResult(false, T("Update-Prüfung fehlgeschlagen – keine Verbindung zu GitHub?", "Update check failed – no connection to GitHub?")));
         }
     }
+
+    private static UpdateCheckResult Available(UpdateManifest manifest)
+    {
+        if (!_canReplaceProgram())
+        {
+            return new UpdateCheckResult(true, DownloadText(manifest), manifest, CanInstall: false);
+        }
+
+        return new UpdateCheckResult(true, WasAttempted(manifest)
+            ? F("Version {0} ließ sich nicht installieren. Neuer Versuch oder Download von GitHub.", "Version {0} couldn’t be installed. Try again or download it from GitHub.", manifest.Version)
+            : F("Version {0} ist verfügbar.", "Version {0} is available.", manifest.Version), manifest);
+    }
+
+    /// <summary>MatDo.app lies where this person may not write: they replace it by hand.</summary>
+    private static string DownloadText(UpdateManifest manifest) =>
+        F("Version {0} ist da: von GitHub laden und MatDo in „Programme“ ziehen.", "Version {0} is out: download it from GitHub and drag MatDo to Applications.", manifest.Version);
+
+    private static bool CanReplaceProgram() => !OperatingSystem.IsMacOS() || MacAppBundle.CanReplace(MacAppBundle.Current, MacAppBundle.IsWritable);
 
     /// <summary>Same channel and a higher build number (build numbers only grow).</summary>
     public static bool IsNewer(UpdateManifest manifest, string channel, int buildNumber) =>
@@ -128,10 +181,35 @@ public static class UpdateService
         CancellationToken cancellationToken = default)
     {
         AccessPolicy.EnsureUpdatesAllowed();
+        if (!_canReplaceProgram())
+        {
+            throw new BusinessException(DownloadText(manifest)); // before anything is downloaded
+        }
+
+        try
+        {
+            await DownloadAndStartAsync(manifest, progress, cancellationToken);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Log.Error($"Update to {manifest.Version} failed", exception);
+            throw new BusinessException(T("GitHub antwortet nicht.", "GitHub doesn’t answer."));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            Log.Error($"Update to {manifest.Version} failed", exception);
+            throw new BusinessException(exception.Message);
+        }
+    }
+
+    private static async Task DownloadAndStartAsync(UpdateManifest manifest, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        // every build replaces the package of the rolling channel: the manifest of an earlier check may name one that is gone
+        manifest = await FreshManifestAsync(manifest, cancellationToken);
         var package = PackageFor(manifest, PlatformKey);
         if (package is null || !IsSafeFileName(package.File))
         {
-            throw new BusinessException("Die Update-Information ist ungültig.");
+            throw new BusinessException(T("Die Update-Information ist ungültig.", "The update information is invalid."));
         }
 
         Directory.CreateDirectory(AppPaths.UpdateDirectory);
@@ -164,10 +242,24 @@ public static class UpdateService
         if (!string.Equals(hash, package.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             File.Delete(packagePath);
-            throw new BusinessException("Das heruntergeladene Update ist beschädigt (Prüfsumme stimmt nicht).");
+            // replaced by a newer build while it downloaded: that one (its build number is higher, so this ends)
+            if (await NewerManifestAsync(manifest, cancellationToken) is { } newer)
+            {
+                await DownloadAndStartAsync(newer, progress, cancellationToken);
+                return;
+            }
+
+            throw new BusinessException(T("Das heruntergeladene Update ist beschädigt (Prüfsumme stimmt nicht).", "The downloaded update is damaged (checksum does not match)."));
         }
 
         Log.Info($"Starting update to {manifest.Version}");
+        RememberAttempt(manifest);
+        await _startInstaller(packagePath, cancellationToken);
+    }
+
+    /// <summary>Hands a checked package to the system: the setup on Windows, the script that swaps the bundle on macOS.</summary>
+    private static async Task StartInstallerAsync(string packagePath, CancellationToken cancellationToken)
+    {
         if (OperatingSystem.IsMacOS())
         {
             await Task.Run(() =>
@@ -190,6 +282,67 @@ public static class UpdateService
         {
             Log.Info($"Starting the update took {started.Elapsed.TotalSeconds:0} s (virus scan of the new program)");
         }
+    }
+
+    /// <summary>
+    /// The manifest of the channel as it is now when it names a newer build for this system than <paramref name="manifest"/>, else
+    /// <paramref name="manifest"/>. The rolling release puts every build under the same address and replaces the package there; the manifest
+    /// of the last check may be hours old, and its checksum no longer matches the package: every update then failed with "Prüfsumme stimmt
+    /// nicht" until the next check 6 hours later (the same as in the launcher, 6 December 2026). A manifest that cannot be read now leaves
+    /// <paramref name="manifest"/>.
+    /// </summary>
+    internal static async Task<UpdateManifest> FreshManifestAsync(UpdateManifest manifest, CancellationToken cancellationToken) =>
+        await NewerManifestAsync(manifest, cancellationToken) ?? manifest;
+
+    /// <summary>The manifest of the channel now when it names a newer build than <paramref name="manifest"/> with a package for this system; else null.</summary>
+    internal static async Task<UpdateManifest?> NewerManifestAsync(UpdateManifest manifest, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var now = await Http.GetFromJsonAsync<UpdateManifest>(ManifestUrl(manifest.Channel), cancellationToken);
+            if (now is not null && IsNewer(now, manifest.Channel, manifest.BuildNumber) && PackageFor(now, PlatformKey) is not null)
+            {
+                Log.Info($"Update {manifest.Version} was replaced by {now.Version} in the channel: downloading that one");
+                return now;
+            }
+        }
+        catch (Exception exception) when (exception is HttpRequestException or System.Text.Json.JsonException ||
+                                          exception is TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            Log.Warning($"The update manifest could not be read again: {exception.Message}");
+        }
+
+        return null;
+    }
+
+    /// <summary>Tests answer the requests of the updater themselves (a rolling channel with a new build); disposing restores the client.</summary>
+    internal static IDisposable UseHttpHandlerForTests(HttpMessageHandler handler)
+    {
+        var before = Http;
+        Http = new HttpClient(handler);
+        return new HttpRestore(before);
+    }
+
+    /// <summary>Tests see which package would start instead of starting it, and say whether MatDo may replace itself; disposing restores both.</summary>
+    internal static IDisposable UseInstallerForTests(Action<string> start, bool canReplaceProgram = true)
+    {
+        _startInstaller = (packagePath, _) =>
+        {
+            start(packagePath);
+            return Task.CompletedTask;
+        };
+        _canReplaceProgram = () => canReplaceProgram;
+        return new InstallerRestore();
+    }
+
+    private sealed class InstallerRestore : IDisposable
+    {
+        public void Dispose() => (_startInstaller, _canReplaceProgram) = (StartInstallerAsync, CanReplaceProgram);
+    }
+
+    private sealed class HttpRestore(HttpClient before) : IDisposable
+    {
+        public void Dispose() => Http = before;
     }
 
     internal static bool IsSafeFileName(string fileName) =>

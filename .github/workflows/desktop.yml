@@ -12,9 +12,9 @@ name: desktop
 #   every build      : workflow artifact "MatDo-<version>" (all packages + update manifest)
 #   main (push or manual run) : rolling release "release-channel" (OTA feed of release builds) + versioned release "v<version>"
 #   dev  (push or manual run) : rolling pre-release "nightly-channel" (OTA feed of nightly builds)
-# The update manifest matdo-update.json (UpdateService, ThixLauncher: catalog entry "matdo") names MatDoSetup.exe for
+# The update manifest matdo-update.json (UpdateService, MatLauncher: catalog entry "matdo") names MatDoSetup.exe for
 # win-x64 and MatDo-macOS-<arch>.zip for osx-<arch>, plus the install options ("installer", src/MatDo.Core/installer.json).
-# The cloud is ThixCloud (MatCloud, its own repository); src/MatDo.Core/MatCloud is the copy of its contract.
+# The cloud is MatCloud (its own repository); src/MatDo.Core/MatCloud is the copy of its contract.
 
 on:
   push:
@@ -41,8 +41,10 @@ on:
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
+# Every job reads only: a package or a test of a build must not be able to replace what installed versions update themselves from (the channel has no
+# signature of its own). The job that publishes, which runs no code of the solution, gets the right to write.
 permissions:
-  contents: write
+  contents: read
   packages: read   # the domain package MatDo.Domain from GitHub Packages (nuget.config)
 
 # One run per branch at a time: two quick pushes must not upload to the same release channel at once (queued, not cancelled).
@@ -54,8 +56,6 @@ env:
   DOTNET_VERSION: '10.0.x'
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  # nuget.config reads it for GitHub Packages (MatDo.Domain of Real-TTX/MatDo, a public package: this repository's token may read it)
-  NUGET_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   version:
@@ -68,6 +68,8 @@ jobs:
       props: ${{ steps.ver.outputs.props }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # One version for every platform of this run (the jobs may run across midnight).
       - name: Determine version metadata
@@ -103,12 +105,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         run: dotnet restore MatDo.slnx
 
       - name: Build
@@ -121,6 +127,8 @@ jobs:
         run: dotnet test MatDo.slnx -c Release --no-build --logger GitHubActions --blame-hang-timeout 10m
 
       - name: Publish (win-x64, self-contained single file)
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         run: dotnet publish src/MatDo/MatDo.csproj -c Release -r win-x64 -o publish ${{ needs.version.outputs.props }}
 
       # The published program is trimmed: it checks itself (SelfTest.cs) – JSON, SQLite, the list format, the parser, MatDo's API,
@@ -152,15 +160,19 @@ jobs:
     needs: version
     # Intel runner: the Apple-Silicon runners (macos-latest) often find no free machine; the job cross-compiles osx-arm64 and
     # osx-x64 either way and signs ad hoc, the tests run as x64 here
-    runs-on: macos-15-intel
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || fromJSON('["self-hosted","macOS","ARM64","mac-mini"]') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         run: dotnet restore MatDo.slnx
 
       - name: Build
@@ -173,6 +185,8 @@ jobs:
 
       # Per architecture: the app, MatDo.app with dmg and zip (scripts/package-macos.sh).
       - name: Publish and package (arm64 and x64)
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -191,10 +205,13 @@ jobs:
   publish:
     needs: [version, windows, macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the releases of the update channels
     steps:
-      # installer.json: the install options (SETUP-08) go into the manifest as "installer" (ThixLauncher, ThixInstall)
+      # installer.json: the install options (SETUP-08) go into the manifest as "installer" (MatLauncher, ThixInstall)
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           path: source
           sparse-checkout: src/MatDo.Core/installer.json
           sparse-checkout-cone-mode: false
@@ -209,7 +226,7 @@ jobs:
           name: macos
           path: artifacts
 
-      # The manifest the installed application reads for its update check (UpdateService) and ThixLauncher for installing:
+      # The manifest the installed application reads for its update check (UpdateService) and MatLauncher for installing:
       # "setup"/"sha256" for Windows, "packages" for each platform, "installer" what the setup offers (installer.json, SETUP-08).
       - name: Write update manifest
         shell: bash
@@ -234,6 +251,10 @@ jobs:
           }
           JSON
           python3 -m json.tool matdo-update.json
+          # ThixDo (the old name, until the rename) still asks thixdo-update.json: the same manifest under that name lets its updater install
+          # this version (it takes the setup by "setup"/"packages" and, on macOS, any *.app of the zip); the program then takes over the old
+          # installation (LegacyInstallation, MatDesktop's MatLegacyInstall).
+          cp matdo-update.json thixdo-update.json
           ls -l
 
       - uses: actions/upload-artifact@v4
@@ -261,7 +282,7 @@ jobs:
               --notes "Neuester Build des Kanals ${channel}. Windows: MatDoSetup.exe installiert oder aktualisiert MatDo. macOS: MatDo-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatDo in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
           fi
           gh release upload "$tag" artifacts/MatDoSetup.exe artifacts/MatDo-macOS-*.zip artifacts/MatDo-macOS-*.dmg --clobber
-          gh release upload "$tag" artifacts/matdo-update.json --clobber
+          gh release upload "$tag" artifacts/matdo-update.json artifacts/thixdo-update.json --clobber
           gh release edit "$tag" --title "$title – $version"
           echo "Published $version to $tag"
 

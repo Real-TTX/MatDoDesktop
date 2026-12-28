@@ -9,7 +9,7 @@ using MatDo.Core.Platform;
 namespace MatDo.Core.Sources;
 
 /// <summary>
-/// A list in a folder: of this computer, of a drive, of a NAS share (connected by MatDo with its own sign-in), or the local copy of the ThixCloud list.
+/// A list in a folder: of this computer, of a drive, of a NAS share (connected by MatDo with its own sign-in), or the local copy of the MatCloud list.
 /// Every record is a JSON file named after what it is (<see cref="LibraryLayout"/>), written atomically; every change goes into the journal of THIS computer.
 /// Several computers open the same share at once – nobody locks anything: a save that started from an older revision of the file merges per field with it
 /// (docs/CONCEPT.md › Conflicts). A file moves when the name, the project or the completion of its record changes.
@@ -33,9 +33,13 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
 
     public bool IsServer => false;
 
-    public string? ReadOnlyReason => _root is null ? "Die Liste ist nicht erreichbar." : _readOnlyReason;
+    public bool PlansDays => true;
 
-    private string RootOrThrow => _root ?? throw new StorageException(StorageErrorKind.Unreachable, "Die Liste ist nicht erreichbar.");
+    public string? PersonId => null;
+
+    public string? ReadOnlyReason => _root is null ? T("Die Liste ist nicht erreichbar.", "The list cannot be reached.") : _readOnlyReason;
+
+    private string RootOrThrow => _root ?? throw new StorageException(StorageErrorKind.Unreachable, T("Die Liste ist nicht erreichbar.", "The list cannot be reached."));
 
     public async Task OpenAsync(LibraryIndex index, CancellationToken cancellationToken)
     {
@@ -43,7 +47,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         if (Library.Kind == LibraryKind.NetworkShare)
         {
             var address = NetworkShares.Parse(Library.ShareAddress)
-                ?? throw new StorageException(StorageErrorKind.Unreachable, $"„{Library.ShareAddress}“ ist keine Adresse einer Freigabe.");
+                ?? throw new StorageException(StorageErrorKind.Unreachable, F("„{0}“ ist keine Adresse einer Freigabe.", "“{0}” is not the address of a share.", Library.ShareAddress));
             root = await NetworkShares.ConnectAsync(address, Library.UserName, password, Library.Id, cancellationToken);
         }
         else
@@ -58,7 +62,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
 
         if (!Directory.Exists(root))
         {
-            throw new StorageException(StorageErrorKind.Unreachable, $"Der Ordner „{root}“ ist nicht erreichbar.");
+            throw new StorageException(StorageErrorKind.Unreachable, F("Der Ordner „{0}“ ist nicht erreichbar.", "The folder “{0}” cannot be reached.", root));
         }
 
         _root = root;
@@ -66,7 +70,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         // a list of a newer MatDo (a newer format) is only read: this one does not know what the newer one writes
         if (LibraryFiles.ReadManifest(root) is { FormatVersion: > LibraryLayout.FormatVersion } newer)
         {
-            _readOnlyReason = $"Diese Liste stammt von einer neueren MatDo-Version (Format {newer.FormatVersion}) und wird nur gelesen. Aktualisiere MatDo.";
+            _readOnlyReason = F("Diese Liste stammt von einer neueren MatDo-Version (Format {0}) und wird nur gelesen. Aktualisiere MatDo.", "This list comes from a newer MatDo version (format {0}) and is read only. Update MatDo.", newer.FormatVersion);
             Log.Warning($"List {Library.Id}: format {newer.FormatVersion} of a newer MatDo, read only");
             return;
         }
@@ -89,7 +93,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            _readOnlyReason = "In diesen Ordner darf MatDo nicht schreiben – die Liste wird nur gelesen.";
+            _readOnlyReason = T("In diesen Ordner darf MatDo nicht schreiben – die Liste wird nur gelesen.", "MatDo may not write to this folder – the list is read only.");
             Log.Warning($"List {Library.Id}: read only ({ex.GetType().Name})");
         }
     }
@@ -97,14 +101,14 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     // ---- Read ------------------------------------------------------------------------------------------------------
 
     public Task<ScanResult> ScanAsync(LibraryIndex index, IProgress<WorkProgress>? progress, CancellationToken cancellationToken) =>
-        Task.Run(() => Scan(index, progress, cancellationToken), cancellationToken);
+        Task.Run(() => Alone(() => Scan(index, progress, cancellationToken)), cancellationToken);
 
     private ScanResult Scan(LibraryIndex index, IProgress<WorkProgress>? progress, CancellationToken cancellationToken)
     {
         var root = RootOrThrow;
         if (!Directory.Exists(root))
         {
-            throw new StorageException(StorageErrorKind.Unreachable, $"Der Ordner „{root}“ ist nicht erreichbar.");
+            throw new StorageException(StorageErrorKind.Unreachable, F("Der Ordner „{0}“ ist nicht erreichbar.", "The folder “{0}” cannot be reached.", root));
         }
 
         var known = index.Stamps();
@@ -259,7 +263,9 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         }
 
         var result = await ScanAsync(index, null, cancellationToken);
-        return result.HasChanges;
+
+        // an attachment another computer added or removed changes no record, but the page of its task shows it
+        return result.HasChanges || entries.Any(entry => LibraryLayout.IsAttachmentPath(entry.Path));
     }
 
     private static IReadOnlyDictionary<string, long> ReadOffsets(LibraryIndex index)
@@ -302,15 +308,15 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     }
 
     /// <summary>
-    /// Writes a record. When the file has another revision than <paramref name="original"/>, this save is merged per field with it; the record gets the next
-    /// revision of the file. The file moves when its name or folder changes. The caller holds the gate.
+    /// Writes a record. When the file has another revision or time than <paramref name="original"/>, this save is merged per field with it; the record gets the
+    /// next revision of the file. The file moves when its name or folder changes. The caller holds the gate.
     /// </summary>
     private T Save<T>(LibraryIndex index, T record, T? original, string summary, JournalChange change, DateTimeOffset? at = null)
         where T : class, ITaskRecord
     {
         var root = RootOrThrow;
         EnsureWritable();
-        var existing = index.Entry(record);
+        var existing = EntryOf(index, record);
         long revision;
         if (existing is not null)
         {
@@ -318,10 +324,11 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
             var current = ReadRecord(LibraryLayout.ToLocal(root, existing.Path), LibraryIndex.KindOf(record)) as T ?? (T)existing.Record;
             if (current.FormatVersion > LibraryLayout.FormatVersion)
             {
-                throw new BusinessException("Das wurde mit einer neueren MatDo-Version gespeichert und lässt sich hier nur lesen. Aktualisiere MatDo.");
+                throw new BusinessException(CoreLanguage.T("Das wurde mit einer neueren MatDo-Version gespeichert und lässt sich hier nur lesen. Aktualisiere MatDo.", "This was saved with a newer MatDo version and can only be read here. Update MatDo."));
             }
 
-            if (original is not null && current.Revision != original.Revision)
+            // (the MatCloud list: a version of another device can have the same revision as the one this save started from)
+            if (original is not null && (current.Revision != original.Revision || current.UpdatedAt != original.UpdatedAt))
             {
                 Log.Info($"List {Library.Id}: {record.Id} changed on {current.UpdatedBy} meanwhile (revision {current.Revision}, not {original.Revision}): merged per field");
                 record = TaskRules.Merge(original, record, current);
@@ -331,7 +338,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         }
         else if (original is not null && original.Revision > 0)
         {
-            throw new BusinessException("Das gibt es in der Liste nicht mehr – ein anderer Computer hat es gelöscht.");
+            throw new BusinessException(CoreLanguage.T("Das gibt es in der Liste nicht mehr – ein anderer Computer hat es gelöscht.", "This no longer exists in the list – another computer deleted it."));
         }
         else
         {
@@ -396,7 +403,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     {
         var root = RootOrThrow;
         EnsureWritable();
-        var entry = index.Entry(record) ?? throw new BusinessException("Das gibt es in der Liste nicht mehr.");
+        var entry = EntryOf(index, record) ?? throw new BusinessException(T("Das gibt es in der Liste nicht mehr.", "This no longer exists in the list."));
         var batch = Path.Combine(LibraryLayout.TrashDirectory(root), AppClock.Now.ToString(TrashStampFormat, CultureInfo.InvariantCulture));
         var records = record switch
         {
@@ -407,7 +414,7 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
 
         foreach (var item in records)
         {
-            if (index.Entry(item) is not { } itemEntry)
+            if (EntryOf(index, item) is not { } itemEntry)
             {
                 continue;
             }
@@ -418,6 +425,23 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
                 var target = LibraryLayout.ToLocal(batch, itemEntry.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Move(source, target, overwrite: true);
+            }
+
+            if (item is TaskItem && LibraryLayout.IsSafeFolderId(item.Id))
+            {
+                // the attachments go with their task, into the same folder of the trash
+                var attachments = LibraryLayout.ToLocal(root, LibraryLayout.AttachmentFolderOf(item.Id));
+                if (Directory.Exists(attachments))
+                {
+                    var target = LibraryLayout.ToLocal(batch, LibraryLayout.AttachmentFolderOf(item.Id));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    if (Directory.Exists(target))
+                    {
+                        Directory.Delete(target, recursive: true);
+                    }
+
+                    Directory.Move(attachments, target);
+                }
             }
 
             Journal(new JournalEntry { Change = JournalChange.Deleted, Path = itemEntry.Path, Id = item.Id, Summary = "In den Papierkorb gelegt" });
@@ -449,9 +473,14 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         return saved;
     }, cancellationToken);
 
+    /// <summary>Why the newest check-off of a repeating task cannot be taken back: the task stands on another date than the check-off moved it to (MatDo's <c>cannot_reopen</c>).</summary>
+    public static string MovedSince => T("Das lässt sich nicht mehr zurücknehmen – die Aufgabe wurde seitdem verschoben.", "This can no longer be undone – the task has been moved since.");
+
     public Task<TaskItem> ReopenAsync(LibraryIndex index, TaskItem task, CancellationToken cancellationToken) => GatedAsync(() =>
     {
-        var reopened = TaskRules.Reopen(task) ?? throw new BusinessException("Diese Aufgabe ist nicht erledigt.");
+        // nothing to take back: a repeating task moved since its newest check-off – or an open task without a check-off to undo
+        var reopened = TaskRules.Reopen(task)
+            ?? throw new BusinessException(task.Completions.FirstOrDefault()?.NextDue is not null ? MovedSince : T("Diese Aufgabe ist nicht erledigt.", "This task is not completed."));
         return Save(index, reopened, task, "Wieder geöffnet", JournalChange.Reopened);
     }, cancellationToken);
 
@@ -477,6 +506,145 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
     public Task<TaskItem> DeleteCommentAsync(LibraryIndex index, TaskItem task, string commentId, CancellationToken cancellationToken) => GatedAsync(() =>
         Save(index, task with { Comments = [.. task.Comments.Where(comment => comment.Id != commentId)] }, task, "Kommentar gelöscht", JournalChange.Saved),
         cancellationToken);
+
+    // ---- Attachments (docs/ATTACHMENTS.md: the files of Anhänge/<task id>/ are the attachments) ------------------------
+
+    public string? AttachmentsUnavailableReason => Library.Kind == LibraryKind.Cloud
+        ? T("Die MatCloud-Liste trägt noch keine Anhänge – sie kämen nicht auf deine anderen Geräte. Dateien hängst du in einer Ordner- oder NAS-Liste an.",
+            "The MatCloud list does not carry attachments yet – they would not reach your other devices. Attach files in a folder or NAS list.")
+        : null;
+
+    public Task<IReadOnlyList<AttachedFile>> AttachmentsAsync(LibraryIndex index, string taskId, CancellationToken cancellationToken)
+    {
+        if (_root is not { } root || !LibraryLayout.IsSafeFolderId(taskId))
+        {
+            return Task.FromResult<IReadOnlyList<AttachedFile>>([]);
+        }
+
+        return Task.Run<IReadOnlyList<AttachedFile>>(() =>
+        {
+            var directory = new DirectoryInfo(LibraryLayout.ToLocal(root, LibraryLayout.AttachmentFolderOf(taskId)));
+            if (!directory.Exists)
+            {
+                return [];
+            }
+
+            return [.. directory.EnumerateFiles()
+                .Where(file => LibraryLayout.IsAttachmentName(file.Name))
+                .Select(file => new AttachedFile(taskId, file.Name, file.Name, file.Length, new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero).ToLocalTime()))
+                .OrderBy(attachment => attachment.AddedAt).ThenBy(attachment => attachment.Name, StringComparer.CurrentCultureIgnoreCase)];
+        }, cancellationToken);
+    }
+
+    public Task<AttachedFile> AddAttachmentAsync(LibraryIndex index, TaskItem task, string name, Stream content, CancellationToken cancellationToken) => GatedAsync(() =>
+    {
+        var root = RootOrThrow;
+        EnsureWritable();
+        EnsureAttachments(task.Id);
+        var folder = LibraryLayout.ToLocal(root, LibraryLayout.AttachmentFolderOf(task.Id));
+        Directory.CreateDirectory(folder);
+        var safe = LibraryLayout.SafeFileName(name);
+
+        // the bytes under a hidden name first: another computer never lists half a file
+        var temporary = Path.Combine(folder, $".tmp-{Guid.NewGuid():N}");
+        try
+        {
+            long size;
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                content.CopyTo(file);
+                size = file.Length;
+            }
+
+            File.SetLastWriteTimeUtc(temporary, AppClock.Now.UtcDateTime);
+            for (var attempt = 0; ; attempt++)
+            {
+                var target = FreeFileName(folder, safe);
+                try
+                {
+                    File.Move(temporary, target);
+                    var attached = Path.GetFileName(target);
+                    Journal(new JournalEntry { Change = JournalChange.Saved, Path = LibraryLayout.Join(LibraryLayout.AttachmentFolderOf(task.Id), attached), Id = task.Id, Summary = "Anhang hinzugefügt" });
+                    return new AttachedFile(task.Id, attached, attached, size, AppClock.Now);
+                }
+                catch (IOException) when (attempt < 5 && File.Exists(target))
+                {
+                    // another computer took the name a moment ago: the next number
+                }
+            }
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                DeleteFile(temporary);
+            }
+        }
+    }, cancellationToken);
+
+    public Task RemoveAttachmentAsync(LibraryIndex index, AttachedFile attachment, CancellationToken cancellationToken) => GatedAsync(() =>
+    {
+        var root = RootOrThrow;
+        EnsureWritable();
+        EnsureAttachments(attachment.TaskId);
+        var path = AttachmentPathOf(attachment);
+        var source = LibraryLayout.ToLocal(root, path);
+        if (!File.Exists(source))
+        {
+            throw new BusinessException(T("Diesen Anhang gibt es nicht mehr.", "This attachment no longer exists."));
+        }
+
+        var batch = Path.Combine(LibraryLayout.TrashDirectory(root), AppClock.Now.ToString(TrashStampFormat, CultureInfo.InvariantCulture));
+        var target = LibraryLayout.ToLocal(batch, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.Move(source, target, overwrite: true);
+        var folder = Path.GetDirectoryName(source)!;
+        if (!Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            Directory.Delete(folder);
+        }
+
+        Journal(new JournalEntry { Change = JournalChange.Deleted, Path = path, Id = attachment.TaskId, Summary = "Anhang entfernt" });
+        return true;
+    }, cancellationToken);
+
+    public Task<string> LocalFileOfAsync(AttachedFile attachment, CancellationToken cancellationToken)
+    {
+        var file = LibraryLayout.ToLocal(RootOrThrow, AttachmentPathOf(attachment));
+        return File.Exists(file) ? Task.FromResult(file) : throw new BusinessException(T("Diesen Anhang gibt es nicht mehr.", "This attachment no longer exists."));
+    }
+
+    private void EnsureAttachments(string taskId)
+    {
+        if (AttachmentsUnavailableReason is { } reason)
+        {
+            throw new BusinessException(reason);
+        }
+
+        if (!LibraryLayout.IsSafeFolderId(taskId))
+        {
+            throw new BusinessException(T("Diese Aufgabe nimmt keine Anhänge (ihre Kennung taugt nicht als Ordnername).", "This task takes no attachments (its id cannot name a folder)."));
+        }
+    }
+
+    private static string AttachmentPathOf(AttachedFile attachment) =>
+        LibraryLayout.IsSafeFolderId(attachment.TaskId) && LibraryLayout.IsAttachmentName(attachment.Id)
+            ? LibraryLayout.Join(LibraryLayout.AttachmentFolderOf(attachment.TaskId), attachment.Id)
+            : throw new BusinessException(T("Diesen Anhang gibt es nicht mehr.", "This attachment no longer exists."));
+
+    /// <summary>The name in the folder, or the first free one with a number: <c>Foto (2).jpg</c>.</summary>
+    private static string FreeFileName(string folder, string name)
+    {
+        var target = Path.Combine(folder, name);
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var extension = Path.GetExtension(name);
+        for (var number = 2; File.Exists(target) || Directory.Exists(target); number++)
+        {
+            target = Path.Combine(folder, $"{stem} ({number}){extension}");
+        }
+
+        return target;
+    }
 
     public Task<ListSettings> SaveSettingsAsync(LibraryIndex index, ListSettings settings, CancellationToken cancellationToken) => GatedAsync(() =>
     {
@@ -520,12 +688,50 @@ internal sealed class FolderSource(Library library, Guid deviceId, string device
         await _writeGate.WaitAsync(cancellationToken);
         try
         {
-            return await Task.Run(write, cancellationToken);
+            return await Task.Run(() => Alone(write), cancellationToken);
         }
         finally
         {
             _writeGate.Release();
         }
+    }
+
+    /// <summary>In the folder of the MatCloud list the sync reads and writes, too: never both at once.</summary>
+    private T Alone<T>(Func<T> action)
+    {
+        if (Library.Kind != LibraryKind.Cloud)
+        {
+            return action();
+        }
+
+        lock (CloudRecordMirror.Writing)
+        {
+            return action();
+        }
+    }
+
+    /// <summary>
+    /// The entry of a record that is about to be written. The index reads the folder only a moment after another device changed something there: when the file
+    /// is not where the index says (renamed, checked off, deleted), it reads first, so this change meets the version that is there now. Null: not in the list
+    /// (any more).
+    /// </summary>
+    private IndexEntry? EntryOf(LibraryIndex index, ITaskRecord record)
+    {
+        if (index.Entry(record) is { } entry && !IsFileOf(entry))
+        {
+            Log.Info($"List {Library.Id}: {entry.Path} is not the file of {record.Id} any more, reading the folder first");
+            Scan(index, null, CancellationToken.None);
+        }
+
+        return index.Entry(record);
+    }
+
+    /// <summary>The file of an entry is there and has its record in it – also when it is broken or in use: then it is another version of it at most.</summary>
+    private bool IsFileOf(IndexEntry entry)
+    {
+        var file = new FileInfo(LibraryLayout.ToLocal(RootOrThrow, entry.Path));
+        return file.Exists
+            && (StampOf(file) == entry.Stamp || ReadRecord(file.FullName, LibraryIndex.KindOf(entry.Record)) is not { } record || record.Id == entry.Record.Id);
     }
 
     private void EnsureWritable()
