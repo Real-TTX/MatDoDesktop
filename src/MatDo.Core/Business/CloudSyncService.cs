@@ -24,8 +24,8 @@ public sealed record SyncStatus(CloudState State, string Message, DateTimeOffset
 /// <summary>
 /// The connection to MatCloud (the general sync, see <see cref="SyncContract"/>, app "do"): signing the device in (in the browser or with a password) and
 /// out, and one background loop that keeps the lists the same on every device:
-///   pull the changes of the account -> push what is newer here (list definitions without their passwords and tokens, the records of the MatCloud list) ->
-///   long poll.
+///   pull the changes of the account -> push what is newer here (list definitions without their passwords and tokens) -> ask whether the MatCloud has
+///   MatDo's module (<see cref="CloudListMove"/>: then the list moves into MatDo once), else push the records of the MatCloud list -> long poll.
 /// It reads before it sends, always: MatCloud only compares the time of whole records, so an old state of this computer would go over what others changed
 /// meanwhile. A record changed here and elsewhere is merged first (<see cref="CloudRecordMirror"/>). Everything is read again, from the first revision, after a
 /// sign-in and when the cloud knows less than this computer has read (its data was deleted, an older backup is back).
@@ -343,6 +343,8 @@ public static class CloudSyncService
             ProtectedToken = protectedToken,
         });
 
+        CloudListMove.SignedIn(url, login.Account.UserName);
+        CloudListMove.AskSoon();
         LibraryService.EnsureCloudList();
         Log.Info($"Connected to {url} as device {login.DeviceId}");
         Start();
@@ -354,7 +356,13 @@ public static class CloudSyncService
     {
         return before.UserName.Length > 0
             && before.UserName.Equals(userName, StringComparison.OrdinalIgnoreCase)
-            && ServerOf(before.ServerUrl).Equals(ServerOf(serverUrl), StringComparison.OrdinalIgnoreCase);
+            && IsSameServer(before.ServerUrl, serverUrl);
+    }
+
+    /// <summary>Two addresses of one MatCloud (the public one has several).</summary>
+    internal static bool IsSameServer(string a, string b)
+    {
+        return ServerOf(a).Equals(ServerOf(b), StringComparison.OrdinalIgnoreCase);
 
         static string ServerOf(string url) =>
             Uri.TryCreate(url, UriKind.Absolute, out var uri) && PublicHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) ? DefaultServerUrl : url;
@@ -393,7 +401,7 @@ public static class CloudSyncService
                 SetStatus(_status with { State = CloudState.Syncing, Message = T("Synchronisiere …", "Syncing …") });
                 var known = latest;
                 latest = null;
-                var isSettled = await RoundAsync(client, known, stopToken);
+                var isSettled = await RoundAsync(client, cloud.ServerUrl, token, known, stopToken);
                 SetStatus(new SyncStatus(CloudState.Online, T("Synchronisiert", "Synced"), DateTimeOffset.Now));
                 delay = TimeSpan.FromSeconds(2);
 
@@ -455,6 +463,7 @@ public static class CloudSyncService
     {
         Stop();
         _status = new SyncStatus(CloudState.Off, NotConnected);
+        CloudListMove.AskSoon();
     }
 
     /// <summary>One round without the long poll (tests).</summary>
@@ -463,14 +472,16 @@ public static class CloudSyncService
         var cloud = SettingsService.Get().Cloud;
         var token = ReadToken(cloud) ?? throw new InvalidOperationException("This computer is not connected.");
         using var client = CloudClient.Create(cloud.ServerUrl, token);
-        await RoundAsync(client, null, cancellationToken);
+        await RoundAsync(client, cloud.ServerUrl, token, null, cancellationToken);
     }
 
     /// <summary>
     /// pull the account's changes -> push what is newer here, again until nothing is left to send; false when it does not come to an end.
-    /// <paramref name="latest"/> is the highest revision of the cloud when the long poll just told it.
+    /// <paramref name="latest"/> is the highest revision of the cloud when the long poll just told it. The records of the cloud list travel only while it is
+    /// mirrored: a MatCloud with MatDo's module (<see cref="CloudListMove"/>) makes it a MatDo list there – after the pull, so what others changed is merged
+    /// in before what is left here is replayed –, and the general sync keeps only <c>libraries</c>.
     /// </summary>
-    private static async Task<bool> RoundAsync(CloudClient client, long? latest, CancellationToken cancellationToken)
+    private static async Task<bool> RoundAsync(CloudClient client, string serverUrl, string token, long? latest, CancellationToken cancellationToken)
     {
         // the cloud knows less than this computer has read, or this computer does not know what it read: everything again
         var read = SettingsService.Get().Cloud.LastRevision;
@@ -487,7 +498,7 @@ public static class CloudSyncService
             {
                 await PullAsync(client, cancellationToken);
                 var hasSentLists = await PushAsync(client, cancellationToken);
-                var hasSentRecords = await PushRecordsAsync(client, cancellationToken);
+                var hasSentRecords = await MoveOrPushRecordsAsync(client, serverUrl, token, cancellationToken);
                 if (!hasSentLists && !hasSentRecords)
                 {
                     return true;
@@ -499,6 +510,30 @@ public static class CloudSyncService
         finally
         {
             CloudRecordMirror.Save();
+        }
+    }
+
+    /// <summary>The records of the cloud list: into MatDo on a MatCloud with its module (once, then never again), else into the general sync; true when something was sent there.</summary>
+    private static async Task<bool> MoveOrPushRecordsAsync(CloudClient client, string serverUrl, string token, CancellationToken cancellationToken)
+    {
+        if (await CloudListMove.CheckAsync(serverUrl, token, force: false, cancellationToken))
+        {
+            return false;
+        }
+
+        try
+        {
+            return await PushRecordsAsync(client, cancellationToken);
+        }
+        catch (CloudException exception) when (exception.IsForbidden)
+        {
+            // the MatCloud may have taken MatDo's module since the last question: then the records are MatDo's now
+            if (!await CloudListMove.CheckAsync(serverUrl, token, force: true, cancellationToken))
+            {
+                throw;
+            }
+
+            return false;
         }
     }
 
@@ -681,6 +716,24 @@ public static class CloudSyncService
             {
                 return;
             }
+        }
+    }
+
+    /// <summary>The server and the device token of the cloud connection (empty and null when this computer is not connected): the MatCloud list on a MatCloud with MatDo's module speaks MatDo's app API with them.</summary>
+    internal static (string ServerUrl, string? Token) Connection()
+    {
+        var cloud = SettingsService.Get().Cloud;
+        return (cloud.IsConnected ? cloud.ServerUrl : "", ReadToken(cloud));
+    }
+
+    /// <summary>The MatCloud no longer knows the device token (a 401 of the MatCloud list on MatDo's module): signed out, as the loop does it.</summary>
+    internal static void DeviceRemoved()
+    {
+        var cloud = SettingsService.Get().Cloud;
+        if (cloud.IsConnected)
+        {
+            SignedOut(cloud, T("Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.", "This device was removed in the cloud – please sign in again."));
+            Kick();
         }
     }
 

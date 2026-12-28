@@ -37,7 +37,8 @@ internal sealed class MatDoSource : ITaskSource
 {
     private const string CursorKey = "matdo-cursor";
     private const string LocalPrefix = "local-";
-    private static readonly HashSet<string> ServerOnlyFields = new(StringComparer.Ordinal)
+    /// <summary>The fields MatDo keeps itself: never in a body of POST or PATCH (comments, check-offs and sections have calls of their own).</summary>
+    internal static readonly HashSet<string> ServerOnlyFields = new(StringComparer.Ordinal)
     {
         "id", "revision", "updatedAt", "updatedBy", "createdAt", "comments", "completions", "isCompleted", "completedAt", "source", "teamId", "teamName", "assigneeName",
         "formatVersion", "sections", "attachments",
@@ -47,7 +48,7 @@ internal sealed class MatDoSource : ITaskSource
 
     private const string PersonKey = "matdo-person";
 
-    private readonly string? _token;
+    private readonly MatDoEndpoint _endpoint;
     private readonly MatDoClient _client;
     private readonly string _queueFile;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -59,10 +60,16 @@ internal sealed class MatDoSource : ITaskSource
     private bool _opened;
 
     public MatDoSource(Library library, string? token)
+        : this(library, MatDoEndpoint.Server(library.ServerUrl, token))
+    {
+    }
+
+    /// <summary>A list on MatDo's app API at <paramref name="endpoint"/>: a MatDo server, or the MatCloud list on a MatCloud with MatDo's module.</summary>
+    public MatDoSource(Library library, MatDoEndpoint endpoint)
     {
         Library = library;
-        _token = token;
-        _client = MatDoClient.Create(library.ServerUrl, token);
+        _endpoint = endpoint;
+        _client = MatDoClient.Create(endpoint);
         _queueFile = Path.Combine(AppPaths.LibraryDirectory(library.Id), "queue.json");
     }
 
@@ -92,9 +99,11 @@ internal sealed class MatDoSource : ITaskSource
 
     public async Task OpenAsync(LibraryIndex index, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(_token))
+        if (string.IsNullOrEmpty(_endpoint.Token))
         {
-            _readOnlyReason = T("Diese Liste ist auf diesem Computer nicht bei MatDo angemeldet. Melde sie unter „Listen“ im Browser an.", "This list is not signed in to MatDo on this computer. Sign it in under “Lists” in the browser.");
+            _readOnlyReason = _endpoint.IsMatCloud
+                ? T("MatDo ist auf diesem Computer nicht mit der MatCloud verbunden. Melde es unter Einstellungen › MatCloud an.", "MatDo is not connected to MatCloud on this computer. Sign it in under Settings › MatCloud.")
+                : T("Diese Liste ist auf diesem Computer nicht bei MatDo angemeldet. Melde sie unter „Listen“ im Browser an.", "This list is not signed in to MatDo on this computer. Sign it in under “Lists” in the browser.");
             throw new StorageException(StorageErrorKind.Authentication, _readOnlyReason);
         }
 
@@ -102,7 +111,25 @@ internal sealed class MatDoSource : ITaskSource
         _opened = true;
         PlansDays = index.GetState(DurationKey) is not null;
         PersonId = index.GetState(PersonKey);
-        var me = await CallAsync(() => _client.MeAsync(cancellationToken));
+        MatDoMe me;
+        try
+        {
+            me = await CallAsync(() => _client.MeAsync(cancellationToken));
+        }
+        catch (MatDoNotFoundException)
+        {
+            // a MatCloud that took MatDo's module away again (an emergency rollback), or a MatDo without the app API: what this computer knows stays shown
+            _readOnlyReason = _endpoint.IsMatCloud
+                ? T("Diese MatCloud bietet MatDo nicht mehr an. Die Liste wird nur gezeigt.", "This MatCloud no longer offers MatDo. The list is only shown.")
+                : T("Dieser MatDo kennt die App-Schnittstelle nicht.", "This MatDo does not know the interface for apps.");
+            throw new StorageException(StorageErrorKind.Unknown, _readOnlyReason);
+        }
+        catch (BusinessException ex)
+        {
+            // 403: the app is switched off for the account (MatCloud)
+            throw new StorageException(StorageErrorKind.AccessDenied, ex.Message);
+        }
+
         if (me.Keywords is { Count: > 0 } keywords)
         {
             index.PutSettings(new ListSettings { Keywords = new(keywords, StringComparer.OrdinalIgnoreCase) }, "me");
@@ -467,7 +494,7 @@ internal sealed class MatDoSource : ITaskSource
     ];
 
     /// <summary>The client of the transfers: the same server and token with a timeout for 25 MB on a slow line.</summary>
-    private MatDoClient Transfer => _transfer ??= MatDoClient.Create(Library.ServerUrl, _token, TimeSpan.FromMinutes(10));
+    private MatDoClient Transfer => _transfer ??= MatDoClient.Create(_endpoint, TimeSpan.FromMinutes(10));
 
     /// <summary>A transfer needs the connection: an unreachable MatDo says so in a sentence (nothing is queued).</summary>
     private async Task<TResult> TransferAsync<TResult>(Func<Task<TResult>> call)
@@ -825,7 +852,7 @@ internal sealed class MatDoSource : ITaskSource
         }
         catch (StorageException ex) when (ex.Kind == StorageErrorKind.Authentication)
         {
-            _readOnlyReason = MatDoClient.SignedOutMessage;
+            _readOnlyReason = _endpoint.SignedOutMessage;
             SignedOut?.Invoke(this, EventArgs.Empty);
             throw;
         }
@@ -849,7 +876,7 @@ internal sealed class MatDoSource : ITaskSource
         {
             try
             {
-                using var stream = MatDoClient.Create(Library.ServerUrl, _token, Timeout.InfiniteTimeSpan);
+                using var stream = MatDoClient.Create(_endpoint, Timeout.InfiniteTimeSpan);
                 await foreach (var name in stream.EventsAsync(token))
                 {
                     if (name == "changed")
@@ -864,7 +891,7 @@ internal sealed class MatDoSource : ITaskSource
             }
             catch (StorageException ex) when (ex.Kind == StorageErrorKind.Authentication)
             {
-                _readOnlyReason = MatDoClient.SignedOutMessage;
+                _readOnlyReason = _endpoint.SignedOutMessage;
                 SignedOut?.Invoke(this, EventArgs.Empty);
                 return;
             }

@@ -78,8 +78,81 @@ public static class CloudRecordMirror
     /// <summary>Records came from the cloud into the open list (the index reads them).</summary>
     public static event EventHandler? RecordsArrived;
 
-    /// <summary>The MatCloud list of this computer (null without one).</summary>
-    internal static Library? CloudList() => AppStore.LoadLibraries().FirstOrDefault(library => library.Kind == LibraryKind.Cloud);
+    /// <summary>The MatCloud list of this computer while it is mirrored (null without one, and once it is a MatDo list on the MatCloud: then nothing is mirrored).</summary>
+    internal static Library? CloudList() => AppStore.LoadLibraries().FirstOrDefault(library => library.Kind == LibraryKind.Cloud && !library.IsOnMatCloud);
+
+    // ---- The move into MatDo -----------------------------------------------------------------------------------------
+
+    /// <summary>A record of the cloud list that this computer changed, made or deleted and had not pushed yet.</summary>
+    /// <param name="Collection"><c>projects</c>, <c>labels</c>, <c>tasks</c> or <c>settings</c>.</param>
+    /// <param name="Id">Its id in the folder = its key in the general sync.</param>
+    /// <param name="Local">The record as the folder has it (compact JSON); null when it was deleted here.</param>
+    /// <param name="Base">The version the cloud had when this computer last sent or took it (the base); null when it never went up.</param>
+    /// <param name="At">When it was changed or deleted here; null for a file removed by hand: nobody knows.</param>
+    internal sealed record UnsentRecord(string Collection, string Id, string? Local, string? Base, DateTimeOffset? At);
+
+    /// <summary>
+    /// What this computer changed, made or deleted in the folder of the cloud list and did not push yet, against the bases (the move of the list into MatDo
+    /// replays it, <see cref="CloudListMove"/>). The same rules as <see cref="PendingItems"/>: an older file is no change, the inbox is never deleted.
+    /// Sends nothing. An <see cref="IOException"/> while nobody can know it (not everything the cloud has was read, the drive is away, a file is in use): the move waits.
+    /// </summary>
+    internal static List<UnsentRecord> Unsent(Library list)
+    {
+        lock (Gate)
+        lock (Writing)
+        {
+            var unsent = new List<UnsentRecord>();
+            var state = Load(list);
+            if (list.FolderPath.Length == 0 || (state.Folder is null && !File.Exists(LibraryLayout.ManifestFile(list.FolderPath))))
+            {
+                return unsent; // there never was a copy here
+            }
+
+            if (!Directory.Exists(list.FolderPath) && Directory.Exists(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(list.FolderPath))))
+            {
+                Log.Warning("Cloud list: its folder was removed, there is nothing to send from it");
+                return unsent; // (the drive is there, the folder is not: no deletions)
+            }
+
+            if (!state.IsComplete || FolderOf(list, state) != ListFolder.Own)
+            {
+                throw new IOException("the folder of the cloud list is not there or not read whole yet");
+            }
+
+            var (files, isComplete) = Scan(list.FolderPath, state);
+            if (PutBackOlder(list, state, files))
+            {
+                (files, isComplete) = Scan(list.FolderPath, state);
+            }
+
+            if (!isComplete)
+            {
+                throw new IOException("a file of the cloud list cannot be read right now");
+            }
+
+            foreach (var changed in files.Select(file => file.Changed).OfType<RecordText>())
+            {
+                var last = state.Records.GetValueOrDefault(KeyOf(changed.Collection, changed.Id));
+                if (IsOlder(last, changed) || (last is { IsDeleted: false } && !IsChangedHere(last, changed)))
+                {
+                    continue;
+                }
+
+                unsent.Add(new UnsentRecord(changed.Collection, changed.Id, changed.Json, last is null ? null : BaseOf(last, changed), changed.UpdatedAt));
+            }
+
+            var here = files.Select(file => file.Key).ToHashSet(StringComparer.Ordinal);
+            var inbox = KeyOf(Projects, FolderSource.InboxId);
+            var deletions = LibraryJournal.Deletions(list.FolderPath);
+            foreach (var (key, known) in state.Records.Where(pair => !pair.Value.IsDeleted && pair.Key != inbox && !here.Contains(pair.Key) && !state.Waiting.ContainsKey(pair.Key)))
+            {
+                var (collection, id) = SplitKey(key);
+                unsent.Add(new UnsentRecord(collection, id, null, known.Data, DeletionOf(known, id, deletions)));
+            }
+
+            return unsent;
+        }
+    }
 
     // ---- Reading: what the cloud has ---------------------------------------------------------------------------------
 
