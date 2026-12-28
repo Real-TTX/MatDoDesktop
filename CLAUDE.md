@@ -9,7 +9,8 @@ The **task app** of the Thix family for **Windows and macOS** (desktop app with 
 filter, Erledigt, repeating tasks, reminders. A **list** (in code: `Library`) is a folder of human-readable JSON files – every record a file named
 after what it is – with `.thixdo/` (manifest, journals per device, trash): [docs/FORMAT.md](docs/FORMAT.md). **No database in the list**; each
 computer keeps an index (`index.json`) as a cache. A list lives in a **folder** here, on an **SMB share** (several computers at once), in the
-**MatCloud** (the account's one cloud list: a local folder in the format mirrored record by record) or on a **MatDo** server (its app API
+**MatCloud** (the account's one cloud list: on a MatCloud with MatDo's module a MatDo list there – `<cloud>/api/v1/do`; on an older MatCloud a
+local folder in the format mirrored record by record) or on a **MatDo** server (its app API
 `/api/apps/v1`: [docs/MATDO-API.md](docs/MATDO-API.md), MatDo `docs/APP-API.md`). The concept: [docs/CONCEPT.md](docs/CONCEPT.md).
 **MatCloud** (sibling repository `../MatCloud`, app id `do`, contract 1.26.0). UI in **German and English** (MatDesign docs/LANGUAGES.md, MatDo is its pilot): the system decides, the setting Sprache/Language (Allgemein) overrides it at the next start; code, comments and identifiers English.
 The sign-in at MatCloud starts with `https://matcloud.info` (`CloudSyncService.DefaultServerUrl`) while no cloud was used yet; the address used before stays, also after signing out.
@@ -33,7 +34,11 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
     `FakeCloud` (`CloudSyncTests`: list definitions without secrets, the cloud list mirrored both ways, tombstones, a lost push merged per field and
     pushed again, no sends from a folder without `.thixdo/library.json`, ids from the cloud never paths; an old state of this computer never goes over a
     newer one: offline, signed out and in again, without a base, a deletion against a change, a save right after the file moved, a file in use, a folder emptied,
-    away or an older copy of itself, a MatCloud whose data was deleted or that got an older backup back – `FakeCloud.ChangeElsewhere`, `DeleteElsewhere`, `DeleteData`, `Backup`/`Restore`), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, the MatCloud list takes none; `MatDoAttachmentTests` against `FakeMatDo`: up, cached download, only one's own removed, nothing queued offline, an older MatDo takes none), setup/autostart/updates (`PlatformTests`).
+    away or an older copy of itself, a MatCloud whose data was deleted or that got an older backup back – `FakeCloud.ChangeElsewhere`, `DeleteElsewhere`, `DeleteData`, `Backup`/`Restore`), attachments of folder lists (`AttachmentTests`: the files of `Anhänge/<id>/` with journal lines, a taken name numbered, the limits, open/save/remove into the trash, deleting a task takes them along, another computer sees them, the MatCloud list takes none; `MatDoAttachmentTests` against `FakeMatDo`: up, cached download, only one's own removed, nothing queued offline, an older MatDo takes none), the MatCloud list on a MatCloud with MatDo's
+    module (`CloudMatDoTests`: `FakeCloud.MatDo` = a `FakeMatDo` behind `/api/v1/do` with the protocol header and the import; 404 keeps the mirror and is
+    asked only now and then, 200 switches – unsent changes replayed with the ids of `legacy-ids` (PATCH with only the changed fields, check-off, DELETE,
+    POST with clientId, new label and section), the backup folder, nothing twice, a move broken off goes on without duplicates, a refused push asks at
+    once, `libraries` still through the general sync, 401 signs the cloud out, an app switched off changes nothing), setup/autostart/updates (`PlatformTests`).
     No internet, no accounts.
   - `tests/MatDo.UiTests`: the UI rendered headless (`WindowTests`: first start, a project as board and calendar (keys, drags, the quick add of a day), Heute as the timeline (drags, the lower edge, keys, free time), a task in the hand (the card in the overlay, Esc, onto a column, a section, a day, a project and Heute of the menu), the quick add with marks and page defaults, a task edited, commented
     and checked off, sub-tasks fold, reorder, projects and labels made in their forms, filter and Erledigt, the quick add window, reminders, a
@@ -78,7 +83,8 @@ src/MatDo.Core       (no UI) models, business layer (static classes), list files
                       comments, settings, server quick add/parse, members, events RemoteChanged/SignedOut) + attachments (AttachmentsUnavailableReason, list/add/remove/LocalFileOf), FolderSource (folder, share, cloud folder;
                       files move with name/project/completion, a project's task folder follows its name, per-field merge when the file has another
                       revision, inbox id `inbox`, a second inbox adopted, attachments in `Anhänge/<task id>/`), MatDoClient + MatDoSource (the app API, cursor feed, SSE events, PATCH with
-                      only the changed fields, offline queue `queue.json` with clientId and `local-…` temp ids, 401 = signed out)
+                      only the changed fields, offline queue `queue.json` with clientId and `local-…` temp ids, 401 = signed out; `MatDoEndpoint`: a
+                      MatDo server `/api/apps/v1` or a MatCloud with MatDo's module `/api/v1/do` + cloud token + `X-MatCloud-Protocol`, `legacy-ids`)
   Infrastructure/     LibraryIndex (records with path and stamp, settings, state; index.json per list on this computer), AppStore (matdo.db: the
                       lists with their protected secrets and sync state), AppPaths, AppInfo, AppClock, SettingsStore, TokenStore (DPAPI / Keychain),
                       CloudClient, Log, ProblemReports
@@ -87,7 +93,8 @@ src/MatDo.Core       (no UI) models, business layer (static classes), list files
                       (tree with sections)/OfLabel/Search/Completed, every change of a task), ProjectService (+ sections), LabelService, KeywordService,
                       QuickAddService (+ QuickAddDefaults, TaskFormat, ReminderService), LibraryService (CRUD of lists, open, scan, watch loop, MatDo
                       sign-in, EnsureCloudList, WebUrl/WebUrlOf), LibrarySession, CloudSyncService (the loop: read, send, long poll) + CloudSyncItems
-                      (libraries) + CloudRecordMirror (the records of the cloud list; mirror.json with the base of each record and what waits), HotkeyService, SampleLibrary, AccessPolicy, SettingsService,
+                      (libraries) + CloudRecordMirror (the records of the mirrored cloud list; mirror.json with the base of each record and what waits; `Unsent`) + CloudListMove (asks `me`, moves the
+                      cloud list into MatDo on the MatCloud once: replay with legacy ids, `move.json`, backup folder, `matcloud.json`), HotkeyService, SampleLibrary, AccessPolicy, SettingsService,
                       UpdateService, AutostartService, InstallService, InstallerOptions, MacAppBundle, Database, Format,
                       AttachmentService + AttachmentText (the limits: MatDo.Domain's AttachmentRules)
 src/MatDo            the app (Avalonia): App (start, single instance, setup, tray, reminders every 20 s, the global shortcut), MainWindow (title bar
@@ -120,6 +127,13 @@ docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, image
   before it sends**, always (Decisions); a folder without `.thixdo/library.json` sends nothing (above all no deletions); two write into this folder, the sync
   and the open list: only under `CloudRecordMirror.Writing`; ids from the cloud are checked (`CloudRecordMirror.IsSafeId`); its definition
   never travels in `libraries`. Secrets (share passwords, MatDo tokens) stay on each computer (TokenStore), never in the cloud.
+- **Cloud list on a MatCloud with MatDo's module** (MatDesign `docs/PRODUCT-MODULES.md` 4/5, FORMAT.md › MatCloud): `CloudListMove.CheckAsync` runs in every
+  round of `CloudSyncService` (asks `GET /api/v1/do/me` at the first round, then every 15 min while 404 or 401 – a MatCloud before the module answers every unknown address with 401, so only the general sync says that the computer is signed out –, at once on a 403 of a record push). On 200 the
+  list is moved ONCE: closed, `CloudRecordMirror.Unsent` replayed through MatDo's API (`me` first, then `legacy-ids`; steps in `move.json`, never twice; it comes after the pull, and what somebody changed in MatDo later than here stays: `Replay.IsNewerThere`),
+  then `Library.ServerUrl` = the MatCloud and no folder (`Library.IsOnMatCloud`) – same id, name and place; the old folder becomes
+  `<name> (Sicherung <date>)`. `LibraryService.CreateSource` opens it as `MatDoSource` with `MatDoEndpoint.MatCloud` and the cloud's device token
+  (`CloudSyncService.Connection`); a 401 signs the CLOUD out (`CloudSyncService.DeviceRemoved`). The mirror is off for it (`CloudRecordMirror.CloudList`
+  is null), `libraries` keep going through the general sync. A 404 or 401 (older MatCloud) changes nothing – both paths stay until every MatCloud has the module.
 - Business layer: **static classes** only; no file I/O in models or UI; **every permission and policy check in the business layer** (`AccessPolicy`,
   `LibrarySession.EnsureWritable` = the source's `ReadOnlyReason`), the UI only disables what is not allowed.
 - Names say what things are; Microsoft C# conventions; `BusinessException(message, field)` for errors a person can fix (shown at the field via

@@ -52,6 +52,7 @@ public sealed class LibraryForm : UserControl
     private string _accountName = "";
     private string? _token;
     private Guid? _id;
+    private bool _onMatCloud;
     private CancellationTokenSource? _signingIn;
 
     public LibraryForm()
@@ -208,6 +209,7 @@ public sealed class LibraryForm : UserControl
         _fields.Clear();
         _frame.Message.Hide();
         var library = id is { } known ? LibraryService.Find(known) : null;
+        _onMatCloud = library is { IsOnMatCloud: true };
         _frame.TitleText.Text = library is null ? T("Neue Liste", "New list") : F("Liste „{0}“", "List “{0}”", library.Name);
         _frame.Subtitle = library is null ? "" : $"{KindName(library.Kind)} · {library.Address}";
         _name.Text = library?.Name ?? "";
@@ -253,7 +255,7 @@ public sealed class LibraryForm : UserControl
 
     private void ShowKind()
     {
-        _folderPart.IsVisible = Kind is LibraryKind.Folder or LibraryKind.Cloud;
+        _folderPart.IsVisible = Kind is LibraryKind.Folder || (Kind == LibraryKind.Cloud && !_onMatCloud);
         _sharePart.IsVisible = Kind == LibraryKind.NetworkShare;
         _matDoPart.IsVisible = Kind == LibraryKind.MatDo;
         _folderField.Hint = Kind == LibraryKind.Cloud
@@ -261,7 +263,12 @@ public sealed class LibraryForm : UserControl
                 "Empty: Documents/MatDo/<name>. The readable copy lives here; MatCloud syncs it with your other devices.")
             : T("Hier legt MatDo lesbare Ordner an: Projekte, Aufgaben, Erledigt, Labels – und .thixdo für das Änderungsprotokoll.",
                 "MatDo creates readable folders here, named in German: Projekte, Aufgaben, Erledigt, Labels – and .thixdo for the change log.");
-        if (Kind == LibraryKind.Cloud && !CloudSyncService.IsConnected)
+        if (Kind == LibraryKind.Cloud && _onMatCloud)
+        {
+            _frame.Message.Show(T("Diese Liste liegt in MatDo auf deiner MatCloud. Der frühere Ordner bleibt als Sicherung.",
+                "This list is in MatDo on your MatCloud. The former folder stays as a backup."), InfoSeverity.Info);
+        }
+        else if (Kind == LibraryKind.Cloud && !CloudSyncService.IsConnected)
         {
             _frame.Message.Show(T("Für eine MatCloud-Liste verbinde MatDo zuerst mit der MatCloud (Einstellungen › MatCloud).",
                 "For a MatCloud list, first connect MatDo to MatCloud (Settings › MatCloud)."), InfoSeverity.Warning);
