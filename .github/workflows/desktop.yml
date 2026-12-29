@@ -380,3 +380,4 @@ jobs:
           done
           gh release create "v${version}" --target "$GITHUB_SHA" --title "MatDo ${version}" --generate-notes \
             "MatDoSetup-${version}.exe" "MatDo-${version}-macOS-arm64.dmg" "MatDo-${version}-macOS-x64.dmg"
+          gh release upload "v${version}" *-linux-x64.tar.gz
