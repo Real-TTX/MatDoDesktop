@@ -73,7 +73,8 @@ public static class UpdateService
 
     /// <summary>A Mac app only updates itself as an app bundle (not when started with "dotnet run").</summary>
     public static bool CanUpdate => !AppInfo.IsLocalBuild && !AccessPolicy.AreUpdatesDisabled && !LauncherLink.IsManaged &&
-                                    (OperatingSystem.IsWindows() || (OperatingSystem.IsMacOS() && MacAppBundle.Current is not null));
+                                    (OperatingSystem.IsWindows() || (OperatingSystem.IsMacOS() && MacAppBundle.Current is not null) ||
+                                     (OperatingSystem.IsLinux() && LinuxApp.Current is not null));
 
     /// <summary>
     /// Whether an update may be installed without asking: MatDo can replace itself, and this build was not tried before. Nobody asks between the check and the
@@ -260,6 +261,18 @@ public static class UpdateService
     /// <summary>Hands a checked package to the system: the setup on Windows, the script that swaps the bundle on macOS.</summary>
     private static async Task StartInstallerAsync(string packagePath, CancellationToken cancellationToken)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            await Task.Run(() =>
+            {
+                if (OperatingSystem.IsLinux())
+                {
+                    LinuxApp.StartReplacement(packagePath, AppPaths.UpdateDirectory, Path.Combine(AppPaths.LogDirectory, "update.log"), "--tray");
+                }
+            }, cancellationToken);
+            return;
+        }
+
         if (OperatingSystem.IsMacOS())
         {
             await Task.Run(() =>
