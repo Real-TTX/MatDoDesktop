@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using MatDesktop;
 
 namespace MatDo;
 
@@ -41,6 +42,7 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .UseMatFonts()
             // A window app with a menu bar icon: in the Dock while it runs (a click on it shows the window again).
             // macOS: DisableDefaultApplicationMenuItems leaves out Avalonia's English items of the menu of the program, MatAppMenu gives it its own in German
             // (ausblenden, beenden …); not UseMatAppMenu(): Avalonia keeps only the last options of a type
