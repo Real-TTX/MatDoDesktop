@@ -72,7 +72,7 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
 - **Linux** (x86-64): `scripts/package-linux.sh` builds `MatDo-linux-x64.tar.gz` with its `install.sh` (no root,
   `~/.local/opt/MatDo`; the app's own values in `scripts/linux-app.conf`), `scripts/smoke-linux.sh` installs and starts it on an
   empty desktop in the CI job `linux`. A share of the network is one the file manager has mounted (`LinuxShares`). The three
-  scripts and `LinuxApp.cs`, `LinuxShares.cs` are COPIES from MatLauncher (`tools/linux`; package, places and limits: its
+  scripts and `LinuxApp.cs`, `LinuxShares.cs`, `LinuxFiles.cs` (temporary files belong to one user; files and mails handed to other programs: one from the Snap Store sees neither /tmp nor a hidden folder) are COPIES from MatLauncher (`tools/linux`; package, places and limits: its
   docs/LINUX.md): never edit them here, change them there and run `node tools/linux/copy.mjs ../MatDoDesktop`.
 
 ## Map

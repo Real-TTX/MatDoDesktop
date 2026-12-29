@@ -24,11 +24,15 @@ internal static class FileSystemActions
             return;
         }
 
+        if (OperatingSystem.IsLinux())
+        {
+            MatDo.Core.Business.LinuxFiles.Open(path);
+            return;
+        }
+
         var startInfo = OperatingSystem.IsMacOS()
             ? new ProcessStartInfo("/usr/bin/open") { ArgumentList = { path }, UseShellExecute = false }
-            : OperatingSystem.IsLinux()
-                ? new ProcessStartInfo("xdg-open") { ArgumentList = { path }, UseShellExecute = false }
-                : new ProcessStartInfo(path) { UseShellExecute = true };
+            : new ProcessStartInfo(path) { UseShellExecute = true };
         Process.Start(startInfo)?.Dispose();
     }
 
