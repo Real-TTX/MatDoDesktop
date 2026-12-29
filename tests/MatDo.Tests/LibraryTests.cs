@@ -248,6 +248,13 @@ public sealed class LibraryTests : IDisposable
         var fromText = await QuickAddService.AddAsync("Brot heute", new QuickAddDefaults(DueDate: AppClock.Today.AddDays(5)));
         Assert.Equal(AppClock.Today, fromText.DueDate);
 
+        // a day in short, as in Todoist (MatDo.Domain 1.5): the next Monday and tomorrow, and a "Fr." before a name stays text
+        var monday = await QuickAddService.AddAsync("Zahnarzt mo 9 Uhr");
+        Assert.Equal(("Zahnarzt", DayOfWeek.Monday, new TimeOnly(9, 0)), (monday.Content, monday.DueDate!.Value.DayOfWeek, monday.DueTime!.Value));
+        var tomorrow = await QuickAddService.AddAsync("Müll mor");
+        Assert.Equal(("Müll", AppClock.Today.AddDays(1)), (tomorrow.Content, tomorrow.DueDate!.Value));
+        Assert.Null((await QuickAddService.AddAsync("Fr. Müller anrufen")).DueDate);
+
         var preview = QuickAddService.Preview("Milch morgen #Haus");
         Assert.Contains(preview.Marks, mark => mark.Kind == MatDo.Domain.Parsing.TokenKind.Date);
         Assert.Contains(preview.Marks, mark => mark.Kind == MatDo.Domain.Parsing.TokenKind.Project);
