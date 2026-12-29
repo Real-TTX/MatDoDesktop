@@ -4,7 +4,7 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 
 ## What MatDo is
 
-The **task app** of the Thix family for **Windows and macOS** (desktop app with a window and a tray / menu bar icon) – the desktop sister of MatDo
+The **task app** of the Thix family for **Windows, macOS and Linux** (desktop app with a window and a tray / menu bar icon) – the desktop sister of MatDo
 (`../MatDo`, the self-hosted Todoist-like server): the quick add in one line, Eingang, Heute, Demnächst, projects with sections and sub-tasks, labels,
 filter, Erledigt, repeating tasks, reminders. A **list** (in code: `Library`) is a folder of human-readable JSON files – every record a file named
 after what it is – with `.thixdo/` (manifest, journals per device, trash): [docs/FORMAT.md](docs/FORMAT.md). **No database in the list**; each
@@ -69,6 +69,11 @@ the same; the app follows MatDesign's rules DESK, TRAY, SETUP. Accent **#D03D33*
   render-icons.js uses Playwright's headless shell, never Edge with a fresh profile.
 - `MATDO_DATA_DIR=<folder>` runs an own instance with its own data (and its own device id: a second "computer").
 - `scripts/package-macos.sh` builds `MatDo.app`, the update zip and the dmg.
+- **Linux** (x86-64): `scripts/package-linux.sh` builds `MatDo-linux-x64.tar.gz` with its `install.sh` (no root,
+  `~/.local/opt/MatDo`; the app's own values in `scripts/linux-app.conf`), `scripts/smoke-linux.sh` installs and starts it on an
+  empty desktop in the CI job `linux`. A share of the network is one the file manager has mounted (`LinuxShares`). The three
+  scripts and `LinuxApp.cs`, `LinuxShares.cs` are COPIES from MatLauncher (`tools/linux`; package, places and limits: its
+  docs/LINUX.md): never edit them here, change them there and run `node tools/linux/copy.mjs ../MatDoDesktop`.
 
 ## Map
 
