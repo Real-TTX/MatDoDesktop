@@ -18,7 +18,7 @@
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
                   <Run Text="Mat" /><Run Text="Do" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="{mat:T 'MatDo Desktop – für Windows und macOS', 'MatDo Desktop – for Windows and macOS'}" FontWeight="SemiBold" />
+                <TextBlock Text="{mat:T 'MatDo Desktop – für Windows, macOS und Linux', 'MatDo Desktop – for Windows, macOS and Linux'}" FontWeight="SemiBold" />
                 <TextBlock Text="{mat:T 'Aufgaben, Projekte und Listen', 'Tasks, projects and lists'}" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>
@@ -37,7 +37,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="{mat:T 'MatDo Desktop ist MatDo für Windows und macOS: Schnelleingabe in einer Zeile („Rasen mähen morgen 17 Uhr #Haus @draußen p2“), Eingang, Heute, Demnächst, Projekte mit Abschnitten und Unteraufgaben, Labels, wiederkehrende Aufgaben, Erinnerungen – ohne Datenbank, die nur ein Computer lesen kann: Jede Aufgabe ist eine lesbare JSON-Datei. Eine Liste kann ein Ordner auf diesem Computer sein, eine Freigabe auf der NAS (mehrere Computer sehen dieselbe Liste), die MatCloud-Liste deines Kontos oder ein MatDo-Server.', 'MatDo Desktop is MatDo for Windows and macOS: quick add in one line (“mow the lawn tomorrow 5pm #House @outside p2”), Inbox, Today, Upcoming, projects with sections and sub-tasks, labels, repeating tasks, reminders – without a database only one computer can read: every task is a readable JSON file. A list can be a folder on this computer, a share on the NAS (several computers see the same list), your account’s MatCloud list or a MatDo server.'}" />
+                       Text="{mat:T 'MatDo Desktop ist MatDo für Windows, macOS und Linux: Schnelleingabe in einer Zeile („Rasen mähen morgen 17 Uhr #Haus @draußen p2“), Eingang, Heute, Demnächst, Projekte mit Abschnitten und Unteraufgaben, Labels, wiederkehrende Aufgaben, Erinnerungen – ohne Datenbank, die nur ein Computer lesen kann: Jede Aufgabe ist eine lesbare JSON-Datei. Eine Liste kann ein Ordner auf diesem Computer sein, eine Freigabe auf der NAS (mehrere Computer sehen dieselbe Liste), die MatCloud-Liste deines Kontos oder ein MatDo-Server.', 'MatDo Desktop is MatDo for Windows, macOS and Linux: quick add in one line (“mow the lawn tomorrow 5pm #House @outside p2”), Inbox, Today, Upcoming, projects with sections and sub-tasks, labels, repeating tasks, reminders – without a database only one computer can read: every task is a readable JSON file. A list can be a folder on this computer, a share on the NAS (several computers see the same list), your account’s MatCloud list or a MatDo server.'}" />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
               <TextBlock Text="{mat:T Kanal, Channel}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />
