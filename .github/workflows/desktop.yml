@@ -230,6 +230,8 @@ jobs:
       # Per architecture: the app, MatDo.app with dmg and zip (scripts/package-macos.sh).
       - name: Publish and package (x64)
         if: ${{ !cancelled() }}
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
