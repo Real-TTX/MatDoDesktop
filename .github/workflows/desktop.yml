@@ -255,6 +255,15 @@ jobs:
           path: artifacts/
           retention-days: 2
 
+      # what it looked like on the virtual screen
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: start-linux
+          path: screenshots/start/
+          retention-days: 5
+          if-no-files-found: ignore
+
   publish:
     needs: [version, windows, macos, linux]
     runs-on: ubuntu-latest
