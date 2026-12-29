@@ -14,7 +14,7 @@ Ordner auf diesem Computer sein, eine Freigabe auf der **NAS** – dann sehen **
 ## Was MatDo kann
 
 - **Schnelleingabe** oben auf jeder Seite und **von überall** (Tastenkürzel, Standard Strg+Alt+A, und im Infobereich): Der Parser von
-  MatDo liest Deutsch und Englisch – Datum, Uhrzeit, Dauer („9–10:30“, „30 Min.“), Wiederholung („jeden Montag“, „alle 2 Wochen bis 31.12.“, „ab Erledigung“),
+  MatDo liest Deutsch und Englisch – Datum (auch kurz: „mo“, „di“, „mor“), Uhrzeit, Dauer („9–10:30“, „30 Min.“), Wiederholung („jeden Montag“, „alle 2 Wochen bis 31.12.“, „ab Erledigung“),
   `#Projekt`, `/Abschnitt`, `@label`, `p1`–`p4`, `{Frist}` und deine **Schlüsselwörter** („Projekt EIMER Angebot schreiben“). Was er
   erkennt, ist im Text markiert und steht als Chips darunter; die Seite gibt nur Vorgaben (das Projekt, der Tag), der Text gewinnt.
 - **Ansichten wie MatDo**: Eingang, **Heute** mit den überfälligen, **Demnächst** (die nächsten 14 Tage), **Projekte** mit Abschnitten
