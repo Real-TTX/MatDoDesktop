@@ -2,7 +2,7 @@
 
 # MatDo
 
-**Aufgaben, Projekte und Listen – für Windows und macOS.** Die Desktop-Schwester von MatDo: eine **Schnelleingabe** in einer Zeile
+**Aufgaben, Projekte und Listen – für Windows, macOS und Linux.** Die Desktop-Schwester von MatDo: eine **Schnelleingabe** in einer Zeile
 („Rasen mähen morgen 17 Uhr #Haus @draußen p2“), Eingang, Heute, Demnächst, Projekte mit Abschnitten und Unteraufgaben, Labels,
 wiederkehrende Aufgaben und Erinnerungen – und das alles als **lesbare Dateien** statt in einer Datenbank, die nur ein Computer lesen
 kann. Jede Aufgabe ist eine JSON-Datei im Ordner ihres Projekts (`Aufgaben/Haus und Garten/Rasen mähen.json`). Eine **Liste** kann ein
@@ -83,6 +83,7 @@ Alles im Detail: [docs/FORMAT.md](docs/FORMAT.md). Das Konzept: [docs/CONCEPT.md
 - **Windows**: `MatDoSetup.exe` aus den [Releases](https://github.com/Real-TTX/MatDoDesktop/releases) – das Programm ist sein eigenes
   Setup (Installieren, Aktualisieren, Entfernen), pro Benutzer, ohne Administratorrechte.
 - **macOS**: `MatDo-macOS-arm64.dmg` (Apple Silicon) oder `-x64.dmg` (Intel) – MatDo in „Programme“ ziehen.
+- **Linux** (x64): `MatDo-linux-x64.tar.gz` entpacken und `./install.sh` starten – ohne Root-Rechte; `./install.sh --remove` entfernt es wieder.
 - Auch über den **MatLauncher**.
 
 Kanäle: **Release** (`main`, `0.1.<Build>-<Datum>`), **Nightly** (`dev`, `nightly-<Build>-<Datum>`); lokale Builds heißen `local-<Datum>`.
