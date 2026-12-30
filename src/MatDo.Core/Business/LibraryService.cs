@@ -392,12 +392,18 @@ public static class LibraryService
         }
 
         AccessPolicy.EnsureLibraryKindAllowed(library.Kind);
+        if (library.HasSecret || library.IsOnMatCloud)
+        {
+            await (library.IsOnMatCloud ? CloudSyncService.UnlockAsync() : TokenStore.UnlockAsync(SecretAccount(library.Id))); // Linux: a closed keyring asks for its password first, and the window goes on meanwhile
+        }
+
         if (_session?.Library.Id == library.Id && _session.Library == library)
         {
             return true;
         }
 
         Close();
+        var isLocked = library.IsOnMatCloud ? CloudSyncService.IsLocked : library.HasSecret && TokenStore.IsLocked(SecretAccount(library.Id)); // nobody opened it: whatever the server says, nobody was signed out
         var source = CreateSource(library);
         var session = new LibrarySession(library, source);
         lock (Gate)
@@ -414,7 +420,7 @@ public static class LibraryService
             source.RemoteChanged += (_, _) => _ = PollQuietlyAsync(session);
             source.SignedOut += (_, _) =>
             {
-                if (library.Kind == LibraryKind.Cloud)
+                if (library.Kind == LibraryKind.Cloud && !isLocked)
                 {
                     // the token of the MatCloud list is the device token of the cloud: the connection is signed out, as the MatCloud page shows
                     CloudSyncService.DeviceRemoved();
@@ -422,7 +428,7 @@ public static class LibraryService
 
                 if (ReferenceEquals(_session, session))
                 {
-                    SetStatus(new LibraryStatus(LibraryState.Offline, source.ReadOnlyReason ?? MatDoClient.SignedOutMessage));
+                    SetStatus(new LibraryStatus(LibraryState.Offline, isLocked ? KeyringLocked : source.ReadOnlyReason ?? MatDoClient.SignedOutMessage));
                     Changed?.Invoke(null, EventArgs.Empty);
                 }
             };
@@ -431,7 +437,7 @@ public static class LibraryService
         }
         catch (StorageException ex)
         {
-            SetStatus(new LibraryStatus(LibraryState.Offline, ex.Message));
+            SetStatus(new LibraryStatus(LibraryState.Offline, isLocked ? KeyringLocked : ex.Message));
         }
 
         Changed?.Invoke(null, EventArgs.Empty);
@@ -728,6 +734,8 @@ public static class LibraryService
     }
 
     private static string SecretAccount(Guid id) => $"library:{id:N}";
+
+    private static string KeyringLocked => T("Schlüsselbund gesperrt – zum Entsperren die App neu starten", "Keyring locked – restart the app to unlock it");
 
     private static void SetStatus(LibraryStatus status)
     {

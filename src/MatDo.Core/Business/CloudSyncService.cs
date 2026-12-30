@@ -204,7 +204,7 @@ public static class CloudSyncService
     {
         var cloud = SettingsService.Get().Cloud;
         Stop();
-        if (cloud.IsConnected && ReadToken(cloud) is { } token)
+        if (cloud.IsConnected && await Task.Run(() => ReadToken(cloud)) is { } token)
         {
             try
             {
@@ -389,6 +389,12 @@ public static class CloudSyncService
 
             var cloud = SettingsService.Get().Cloud;
             var token = ReadToken(cloud);
+            if (cloud.IsConnected && token is null && OperatingSystem.IsLinux() && await LinuxApp.WaitForKeyringAsync(stopToken,
+                    () => SetStatus(new SyncStatus(CloudState.Offline, T("Schlüsselbund gesperrt – zum Entsperren die App neu starten", "Keyring locked – restart the app to unlock it"), _status.LastSync))))
+            {
+                continue; // still signed in: a computer that signs in without a password has a closed keyring
+            }
+
             if (!cloud.IsConnected || token is null)
             {
                 SignedOut(cloud, T("Der Zugang zur Cloud fehlt – bitte neu anmelden.", "The access to the cloud is missing – please sign in again."));
@@ -725,6 +731,12 @@ public static class CloudSyncService
         var cloud = SettingsService.Get().Cloud;
         return (cloud.IsConnected ? cloud.ServerUrl : "", ReadToken(cloud));
     }
+
+    /// <summary>Linux: the device token lies in a closed keyring (<see cref="TokenStore.IsLocked"/>).</summary>
+    internal static bool IsLocked => SettingsService.Get().Cloud is { IsConnected: true } cloud && TokenStore.IsLocked(AccountKey(cloud.ServerUrl, cloud.UserName));
+
+    /// <summary>Linux: a closed keyring asks for its password before the token is read (<see cref="TokenStore.UnlockAsync"/>).</summary>
+    internal static Task UnlockAsync() => SettingsService.Get().Cloud is { IsConnected: true } cloud ? TokenStore.UnlockAsync(AccountKey(cloud.ServerUrl, cloud.UserName)) : Task.CompletedTask;
 
     /// <summary>The MatCloud no longer knows the device token (a 401 of the MatCloud list on MatDo's module): signed out, as the loop does it.</summary>
     internal static void DeviceRemoved()
