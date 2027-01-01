@@ -11,6 +11,9 @@ public sealed record TaskRow(TaskItem Task, int Depth, int Children, TaskProject
 /// <summary>A section of a project with its tasks (the first group of a project has no section).</summary>
 public sealed record TaskGroup(string Title, ProjectSection? Section, IReadOnlyList<TaskRow> Rows, DateOnly? Day = null);
 
+/// <summary>A project with its tasks: a column of the board of all tasks.</summary>
+public sealed record ProjectTasks(TaskProject Project, IReadOnlyList<TaskRow> Rows);
+
 /// <summary>What <see cref="TaskService.PlanAsync"/> did: the task, whether only this occurrence was moved, whether a team task nobody had is the person's now.</summary>
 public sealed record PlannedTask(TaskItem Task, bool Once, bool Taken);
 
@@ -18,7 +21,11 @@ public sealed record PlannedTask(TaskItem Task, bool Once, bool Taken);
 public sealed record CompletedEntry(TaskItem Task, TaskCompletion Completion, TaskProject? Project);
 
 /// <summary>The filter of the page Filter &amp; Suche.</summary>
-public sealed record TaskFilter(string? Text = null, int? Priority = null, string? LabelId = null, string? ProjectId = null, DueFilter Due = DueFilter.Any, bool IncludeCompleted = false);
+public sealed record TaskFilter(string? Text = null, int? Priority = null, string? LabelId = null, string? ProjectId = null, DueFilter Due = DueFilter.Any, bool IncludeCompleted = false)
+{
+    /// <summary>Something is filtered (completed ones shown too is no filter).</summary>
+    public bool IsActive => !string.IsNullOrWhiteSpace(Text) || Priority is not null || LabelId is not null || ProjectId is not null || Due != DueFilter.Any;
+}
 
 public enum DueFilter
 {
@@ -142,6 +149,25 @@ public static class TaskService
         return Rows(tasks.OrderBy(task => task.IsCompleted).ThenBy(task => task.DueDate is null).ThenBy(task => task.DueDate).ThenBy(task => task.Priority)
             .ThenBy(task => task.Content, StringComparer.CurrentCultureIgnoreCase));
     }
+
+    /// <summary>The board of all tasks: a column per project that has a task for the filter (the inbox always while nothing is filtered), in the order of the menu.
+    /// Without a filter a card is a task of its own (its sub-tasks are counted on it), with one every task that matches; never the completed ones.</summary>
+    public static IReadOnlyList<ProjectTasks> BoardOf(TaskFilter filter)
+    {
+        var inbox = ProjectService.Inbox();
+        var rows = OwnRows(filter).ToLookup(row => (row.Project ?? inbox)?.Id);
+        var projects = ProjectService.Targets().ToList();
+        // an archived project keeps its tasks in sight
+        projects.AddRange(rows.Where(group => projects.All(project => project.Id != group.Key)).Select(group => group.First().Project).OfType<TaskProject>());
+        return [.. projects.Where(project => rows.Contains(project.Id) || project.IsInbox && !filter.IsActive).Select(project => new ProjectTasks(project, [.. rows[project.Id]]))];
+    }
+
+    /// <summary>The calendar of all tasks that match the filter, as <see cref="CalendarOf(string, string, DateOnly)"/>.</summary>
+    public static (IReadOnlyList<CalendarDay> Days, IReadOnlyList<TaskRow> Undated) CalendarOf(TaskFilter filter, string mode, DateOnly anchor)
+        => (ProjectCalendar.Days(mode, anchor, AppClock.Today, Search(filter with { IncludeCompleted = false }), row => row.Task), [.. OwnRows(filter).Where(row => row.Task.DueDate is null)]);
+
+    private static IReadOnlyList<TaskRow> OwnRows(TaskFilter filter)
+        => [.. Search(filter with { IncludeCompleted = false }).Where(row => filter.IsActive || row.Task.ParentId is null || Find(row.Task.ParentId) is null)];
 
     /// <summary>Erledigt: every check-off (one row per time), newest first.</summary>
     public static IReadOnlyList<CompletedEntry> Completed(int limit = 300)

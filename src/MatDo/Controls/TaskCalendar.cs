@@ -18,14 +18,14 @@ namespace MatDo.Controls;
 /// <see cref="AppSettings.CalendarWeek"/>), paged with ‹ Heute ›; the tasks on their due day (time first, the check in the priority's colour), the later dates
 /// of a repeating task dimmed with the repeat symbol (shown, not moved), the tasks without a date in a strip under it. A task dragged onto a day gets that
 /// day – its time and repetition stay, so a repeating task moves only this date (<see cref="TaskService.ScheduleOnAsync"/>) –, onto the strip it loses its
-/// date; Alt+←/→ moves the focused task a day, Alt+↑/↓ a week. A day's number opens the quick add with that day.
+/// date; Alt+←/→ moves the focused task a day, Alt+↑/↓ a week. A day's number opens the quick add with that day. Filter &amp; Labels shows all tasks in it.
 /// </summary>
 internal sealed class TaskCalendar : UserControl
 {
     private readonly TextBlock _title = new() { FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _week = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2, 0, 0) };
-    private readonly ToggleButton _month = new() { Content = T("Monat", "Month"), MinWidth = 72 };
-    private readonly ToggleButton _weekMode = new() { Content = T("Woche", "Week"), MinWidth = 72 };
+    private readonly ToggleButton _month = new() { Content = T("Monat", "Month"), MinWidth = 72, HorizontalContentAlignment = HorizontalAlignment.Center };
+    private readonly ToggleButton _weekMode = new() { Content = T("Woche", "Week"), MinWidth = 72, HorizontalContentAlignment = HorizontalAlignment.Center };
     private readonly Grid _grid = new();
     private readonly WrapPanel _undated = new() { Orientation = Orientation.Horizontal, ItemWidth = double.NaN };
     private readonly Border _strip;
@@ -34,6 +34,7 @@ internal sealed class TaskCalendar : UserControl
     private readonly List<Day> _days = [];
     private readonly List<Chip> _chips = [];
     private TaskProject? _project;
+    private TaskFilter? _filter;
     private Chip? _dragging;
     private Point _dragStart;
     private TaskDrag? _drag;
@@ -77,7 +78,8 @@ internal sealed class TaskCalendar : UserControl
         Content = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            Content = new StackPanel { Margin = new Thickness(0, 4, 0, 12), Children = { bar, frame, _strip } },
+            // the room at the right is the scroll bar's: it lies over the content
+            Content = new StackPanel { Margin = new Thickness(0, 4, 14, 12), Children = { bar, frame, _strip } },
         };
     }
 
@@ -115,12 +117,21 @@ internal sealed class TaskCalendar : UserControl
     public void Show(TaskProject project)
     {
         _project = project;
+        _filter = null;
+        Refresh();
+    }
+
+    /// <summary>The tasks of every project that match the filter.</summary>
+    public void Show(TaskFilter filter)
+    {
+        _project = null;
+        _filter = filter;
         Refresh();
     }
 
     public void Refresh()
     {
-        if (_project is null)
+        if (_project is null && _filter is null)
         {
             return;
         }
@@ -129,7 +140,7 @@ internal sealed class TaskCalendar : UserControl
         var week = mode == ProjectCalendar.Week;
         _month.IsChecked = !week;
         _weekMode.IsChecked = week;
-        var (days, undated) = TaskService.CalendarOf(_project.Id, mode, Anchor);
+        var (days, undated) = _project is null ? TaskService.CalendarOf(_filter!, mode, Anchor) : TaskService.CalendarOf(_project.Id, mode, Anchor);
         var (from, to) = ProjectCalendar.Range(mode, Anchor);
         _title.Text = week && from.Month != to.Month ? $"{Dates.Short(from)} – {Dates.Short(to)} {to.Year.ToString(CultureInfo.InvariantCulture)}" : MonthYear(week ? from : Anchor);
         _week.Text = week ? F("KW {0}", "Week {0}", ProjectCalendar.WeekNumber(from).ToString(CultureInfo.InvariantCulture)) : "";
@@ -176,7 +187,7 @@ internal sealed class TaskCalendar : UserControl
         }
 
         _addUndated.IsEnabled = writable;
-        _addUndated.Flyout = QuickAddFlyouts.Make(new QuickAddDefaults(ProjectId: _project.Id), T("ohne Datum", "without date"), Message, () => Changed?.Invoke(this, EventArgs.Empty));
+        _addUndated.Flyout = QuickAddFlyouts.Make(new QuickAddDefaults(ProjectId: _project?.Id), T("ohne Datum", "without date"), Message, () => Changed?.Invoke(this, EventArgs.Empty));
     }
 
     private Day BuildDay(CalendarDay day, bool week, int column, int row, DateOnly today, bool writable)
@@ -204,10 +215,7 @@ internal sealed class TaskCalendar : UserControl
         var name = Dates.Long(day.Date, withYear: true);
         AutomationProperties.SetName(button, F("Aufgabe am {0} hinzufügen", "Add task on {0}", name));
         ToolTip.SetTip(button, T("Aufgabe an diesem Tag hinzufügen", "Add a task on this day"));
-        if (_project is { } project)
-        {
-            button.Flyout = QuickAddFlyouts.Make(new QuickAddDefaults(ProjectId: project.Id, DueDate: day.Date), F("am {0}", "on {0}", Dates.Short(day.Date)), Message, () => Changed?.Invoke(this, EventArgs.Empty));
-        }
+        button.Flyout = QuickAddFlyouts.Make(new QuickAddDefaults(ProjectId: _project?.Id, DueDate: day.Date), F("am {0}", "on {0}", Dates.Short(day.Date)), Message, () => Changed?.Invoke(this, EventArgs.Empty));
 
         var items = new StackPanel { Spacing = 3 };
         foreach (var item in day.Items)
@@ -232,10 +240,12 @@ internal sealed class TaskCalendar : UserControl
     private Chip BuildChip(TaskRow row, DateOnly? date, bool occurrence, bool writable, bool strip)
     {
         var task = row.Task;
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        // the title takes what is left of the day and is cut there
+        var content = new DockPanel();
+        var gap = new Thickness(0, 0, 5, 0);
         if (occurrence)
         {
-            content.Children.Add(new MatIcon { Icon = "refresh", Size = 13, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, TaskCells.PriorityColor(task.Priority)));
+            content.Children.Add(new MatIcon { Icon = "refresh", Size = 13, Margin = gap, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, TaskCells.PriorityColor(task.Priority)));
         }
         else
         {
@@ -245,7 +255,7 @@ internal sealed class TaskCalendar : UserControl
             check.MinHeight = check.MinWidth = 0;
             check.Height = check.Width = 20;
             check.Padding = new Thickness(1);
-            check.Margin = default;
+            check.Margin = gap;
             check.VerticalAlignment = VerticalAlignment.Center;
             check.Click += async (_, _) => await ToggleAsync(task);
             content.Children.Add(check);
@@ -255,7 +265,7 @@ internal sealed class TaskCalendar : UserControl
         var due = occurrence ? task.DueTime : task.Time;
         if (due is { } time && !strip)
         {
-            content.Children.Add(new TextBlock { Text = time.ToString("HH:mm", CultureInfo.InvariantCulture), FontSize = MatTokens.Type.FsXs, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted"));
+            content.Children.Add(new TextBlock { Text = time.ToString("HH:mm", CultureInfo.InvariantCulture), FontSize = MatTokens.Type.FsXs, Margin = gap, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted"));
         }
 
         content.Children.Add(new TextBlock { Text = task.Content, FontSize = strip ? MatTokens.Type.FsSm : MatTokens.Type.FsXs, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -274,7 +284,7 @@ internal sealed class TaskCalendar : UserControl
         border.Use(Border.BorderBrushProperty, "Mat.Border");
         var when = due is { } at ? $"{at:HH\\:mm} " : "";
         AutomationProperties.SetName(border, occurrence ? when + F("{0} (Wiederholung)", "{0} (repeat)", task.Content) : when + task.Content);
-        ToolTip.SetTip(border, task.Content);
+        ToolTip.SetTip(border, _project is null && row.Project is { } project ? $"{task.Content} · {ProjectService.NameOf(project)}" : task.Content);
         var chip = new Chip(task, date, occurrence, border);
         _chips.Add(chip);
         border.DoubleTapped += (_, e) =>
