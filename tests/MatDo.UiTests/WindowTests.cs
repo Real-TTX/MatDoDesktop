@@ -185,6 +185,57 @@ public sealed class WindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Filter_shows_all_tasks_as_a_board_of_projects_and_as_a_calendar()
+    {
+        await _data.OpenEmptyAsync();
+        var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus" }, null);
+        var garten = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Garten" }, null);
+        var zaun = await TaskService.SaveAsync(TaskService.New() with { Content = "Zaun", ProjectId = haus.Id }, null);
+        await TaskService.SaveAsync(TaskService.New() with { Content = "Rasen", ProjectId = garten.Id, DueDate = AppClock.Today }, null);
+        var lang = await TaskService.SaveAsync(TaskService.New() with { Content = "Rückmeldung von Jana zum Angebot für den neuen Zaun einholen", DueDate = AppClock.Today, Priority = 4 }, null);
+        var window = await TestData.WindowAsync();
+        window.ShowFilters();
+        await TestData.SettleAsync();
+        var page = window.FiltersPage;
+        Assert.Same(page.List, page.Body);
+
+        page.SetView(ProjectViews.Board);
+        await TestData.SettleAsync();
+        var board = page.Board;
+        Assert.Same(board, page.Body);
+        Assert.True(page.Views.ButtonOf(ProjectViews.Board).IsChecked);
+        Assert.Equal(["Eingang", "Garten", "Haus"], board.ColumnNames.Order());
+
+        // the mouse: a card dropped on another column moves to that project
+        var start = board.CardOf(zaun.Id)!.TranslatePoint(new Avalonia.Point(60, 12), window)!.Value;
+        var end = board.AddButtonOf("Garten")!.TranslatePoint(new Avalonia.Point(20, 4), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(new Avalonia.Point(start.X + 20, start.Y + 20));
+        window.MouseMove(end);
+        window.MouseUp(end, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal(garten.Id, TaskService.Find(zaun.Id)!.ProjectId);
+        Assert.Equal(["Rasen", "Zaun"], board.CardsOf("Garten").Order());
+
+        // the calendar: every project's tasks; the choice stays for the next visit
+        page.SetView(ProjectViews.Calendar);
+        await TestData.SettleAsync();
+        Assert.Same(page.Calendar, page.Body);
+        Assert.Contains("Rasen", page.Calendar.TasksOn(AppClock.Today));
+        Assert.Contains("Zaun", page.Calendar.Undated);
+        Assert.Equal(ProjectViews.Calendar, SettingsService.Get().AllTasksView);
+
+        // a long title ends inside its day
+        page.Calendar.SetWeek(false);
+        await TestData.SettleAsync();
+        var chip = page.Calendar.ChipOf(lang.Id, AppClock.Today)!;
+        var title = chip.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Text == lang.Content);
+        Assert.True(title.TranslatePoint(new Avalonia.Point(title.Bounds.Width, 0), chip)!.Value.X <= chip.Bounds.Width, "the title runs out of its day");
+        page.SetView(ProjectViews.List);
+        Close(window);
+    }
+
+    [AvaloniaFact]
     public async Task A_project_is_shown_as_a_board_or_a_calendar_and_moving_a_card_or_a_task_changes_its_section_or_day()
     {
         await _data.OpenEmptyAsync();

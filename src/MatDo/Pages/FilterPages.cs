@@ -13,6 +13,7 @@ namespace MatDo.Pages;
 /// <summary>
 /// Filter &amp; Labels: the search over every task (words of the title and description) with the filters of MatDo's filter dialog – priority, due, project,
 /// completed ones too – and the labels as chips to filter by (a label's own page from „Aufgaben zeigen“); „Labels verwalten“ opens the list of labels.
+/// Shown as the list, the board (a column per project) or the calendar: a choice of this computer (<see cref="AppSettings.AllTasksView"/>).
 /// </summary>
 public sealed class FiltersPage : UserControl
 {
@@ -24,6 +25,9 @@ public sealed class FiltersPage : UserControl
     private readonly CheckBox _completed;
     private readonly WrapPanel _labels = new() { Orientation = Orientation.Horizontal, ItemSpacing = 6, LineSpacing = 6, Margin = new Thickness(0, 10, 0, 0) };
     private readonly TaskList _list = new();
+    private readonly TaskBoard _board = new();
+    private readonly TaskCalendar _calendar = new();
+    private readonly ViewSwitch _views = new(T("Ansicht", "View"));
     private readonly Button _manageLabels = Ui.Button("tag", T("Labels verwalten", "Manage labels"));
     private readonly EmptyState _empty = new("search", T("Nichts gefunden", "Nothing found"), T("Keine Aufgabe passt zu Suche und Filter.", "No task matches the search and filters."));
     private string? _label;
@@ -47,7 +51,14 @@ public sealed class FiltersPage : UserControl
         _list.Empty = _empty;
         _list.Opened += (_, task) => Ui.MainOf(this)?.ShowTaskForm(task.Id);
         _list.Changed += (_, _) => Refresh();
+        _board.Message = _calendar.Message = _frame.Message;
+        _board.Opened += (_, task) => Ui.MainOf(this)?.ShowTaskForm(task.Id);
+        _calendar.Opened += (_, task) => Ui.MainOf(this)?.ShowTaskForm(task.Id);
+        _board.Changed += (_, _) => Refresh();
+        _calendar.Changed += (_, _) => Refresh();
+        _views.Chosen += (_, view) => SetView(view);
         _manageLabels.Click += (_, _) => Ui.MainOf(this)?.ShowLabels();
+        _frame.AddHeaderButton(_views);
         _frame.AddHeaderButton(_manageLabels);
         _frame.SetToolbar(new StackPanel { Children = { _toolbar, _labels } });
         _frame.Body = _list;
@@ -60,6 +71,21 @@ public sealed class FiltersPage : UserControl
     internal TaskList List => _list;
 
     internal ComboBox DueBox => _due;
+
+    internal TaskBoard Board => _board;
+
+    internal TaskCalendar Calendar => _calendar;
+
+    internal ViewSwitch Views => _views;
+
+    internal Control? Body => _frame.Body;
+
+    /// <summary>The list, the board or the calendar (this computer remembers it).</summary>
+    internal void SetView(string view)
+    {
+        SettingsService.Remember(settings => settings with { AllTasksView = view });
+        Refresh();
+    }
 
     public void ShowMessage(string message, InfoSeverity severity) => _frame.Message.Show(message, severity);
 
@@ -88,9 +114,27 @@ public sealed class FiltersPage : UserControl
             ProjectId: _project.SelectedIndex > 0 ? ((IReadOnlyList<string>)_project.Tag!)[_project.SelectedIndex - 1] : null,
             Due: (DueFilter)Math.Max(0, _due.SelectedIndex),
             IncludeCompleted: _completed.IsChecked == true);
-        var rows = TaskService.Search(filter);
+        var view = ProjectViews.Of(SettingsService.Get().AllTasksView);
+        _views.View = view;
+        // the board and the calendar are of what is open
+        _completed.IsVisible = view == ProjectViews.List;
+        var rows = TaskService.Search(filter with { IncludeCompleted = filter.IncludeCompleted && view == ProjectViews.List });
         _frame.Subtitle = rows.Count == 1 ? T("1 Aufgabe", "1 task") : F("{0} Aufgaben", "{0} tasks", rows.Count);
-        _list.Show(rows);
+        if (view == ProjectViews.Board && rows.Count > 0)
+        {
+            _board.ShowProjects(TaskService.BoardOf(filter));
+            _frame.Body = _board;
+        }
+        else if (view == ProjectViews.Calendar)
+        {
+            _calendar.Show(filter);
+            _frame.Body = _calendar;
+        }
+        else
+        {
+            _list.Show(rows);
+            _frame.Body = _list;
+        }
     }
 
     private void FillLabels()

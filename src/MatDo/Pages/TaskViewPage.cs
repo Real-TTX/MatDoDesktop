@@ -38,13 +38,10 @@ public sealed class TaskViewPage : UserControl
     private readonly EmptyState _noList;
     private readonly TaskBoard _board = new();
     private readonly TaskCalendar _calendar = new();
-    private readonly ToggleButton _asList = ViewToggle("list", T("Liste", "List"));
-    private readonly ToggleButton _asBoard = ViewToggle("columns", T("Kanban", "Board"));
-    private readonly ToggleButton _asCalendar = ViewToggle("calendar", T("Kalender", "Calendar"));
-    private readonly StackPanel _viewSwitch;
+    private readonly ViewSwitch _viewSwitch = new(T("Ansicht des Projekts", "Project view"));
     private readonly TaskDay _day = new();
-    private readonly ToggleButton _todayList = ViewToggle("list", T("Liste", "List"));
-    private readonly ToggleButton _todayTimeline = ViewToggle("clock", T("Zeitleiste", "Timeline"));
+    private readonly ToggleButton _todayList = ViewSwitch.Toggle("list", T("Liste", "List"));
+    private readonly ToggleButton _todayTimeline = ViewSwitch.Toggle("clock", T("Zeitleiste", "Timeline"));
     private readonly StackPanel _todaySwitch;
     private string? _calendarProject;
 
@@ -92,11 +89,7 @@ public sealed class TaskViewPage : UserControl
         _calendar.Changed += (_, _) => Refresh();
         _board.Sections = _list.Sections;
         _board.AddColumn += async (_, _) => await AddSectionAsync();
-        _asList.Click += async (_, _) => await SetViewAsync(ProjectViews.List);
-        _asBoard.Click += async (_, _) => await SetViewAsync(ProjectViews.Board);
-        _asCalendar.Click += async (_, _) => await SetViewAsync(ProjectViews.Calendar);
-        _viewSwitch = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 2, Margin = new Thickness(0, 0, 8, 0), Children = { _asList, _asBoard, _asCalendar } };
-        Avalonia.Automation.AutomationProperties.SetName(_viewSwitch, T("Ansicht des Projekts", "Project view"));
+        _viewSwitch.Chosen += async (_, view) => await SetViewAsync(view);
         _frame.AddHeaderButton(_viewSwitch);
         _frame.AddHeaderButton(_addSection);
         _frame.AddHeaderButton(_editProject);
@@ -131,7 +124,7 @@ public sealed class TaskViewPage : UserControl
     /// <summary>The view the page shows now (list, board, calendar: the project's).</summary>
     internal string ShownView { get; private set; } = ProjectViews.List;
 
-    internal ToggleButton ViewButton(string view) => view switch { ProjectViews.Board => _asBoard, ProjectViews.Calendar => _asCalendar, _ => _asList };
+    internal ToggleButton ViewButton(string view) => _viewSwitch.ButtonOf(view);
 
     public void ShowMessage(string message, InfoSeverity severity) => _frame.Message.Show(message, severity);
 
@@ -241,10 +234,8 @@ public sealed class TaskViewPage : UserControl
     private void ShowProject(TaskProject? project, IReadOnlyList<TaskGroup> groups)
     {
         var view = project is null ? ProjectViews.List : ProjectViews.Of(project.View);
-        _asList.IsChecked = view == ProjectViews.List;
-        _asBoard.IsChecked = view == ProjectViews.Board;
-        _asCalendar.IsChecked = view == ProjectViews.Calendar;
-        _asList.IsEnabled = _asBoard.IsEnabled = _asCalendar.IsEnabled = project is not null && LibraryService.CanWrite;
+        _viewSwitch.View = view;
+        _viewSwitch.IsEnabled = project is not null && LibraryService.CanWrite;
         if (view == ProjectViews.Board && project is not null)
         {
             _board.Show(project, TaskService.BoardOf(project.Id));
@@ -300,16 +291,6 @@ public sealed class TaskViewPage : UserControl
         }
 
         Refresh();
-    }
-
-    private static ToggleButton ViewToggle(string icon, string text)
-    {
-        var toggle = new ToggleButton
-        {
-            Content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6, Children = { new MatIcon { Icon = icon, Size = 16 }, new TextBlock { Text = text } } },
-        };
-        Avalonia.Automation.AutomationProperties.SetName(toggle, text);
-        return toggle;
     }
 
     private void Warn()

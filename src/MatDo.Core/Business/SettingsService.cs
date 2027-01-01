@@ -44,6 +44,7 @@ public static class SettingsService
             CurrentLibraryId = next.CurrentLibraryId,
             CalendarWeek = next.CalendarWeek,
             TodayTimeline = next.TodayTimeline,
+            AllTasksView = ProjectViews.Of(next.AllTasksView),
         });
     }
 

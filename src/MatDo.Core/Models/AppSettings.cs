@@ -57,6 +57,9 @@ public sealed record AppSettings
     /// <summary>Heute is shown as the timeline of the day (else as the list): a choice of this computer.</summary>
     public bool TodayTimeline { get; init; }
 
+    /// <summary>How „Filter &amp; Labels“ shows all tasks (<see cref="ProjectViews"/>: list, board, calendar): a choice of this computer (a project keeps its own).</summary>
+    public string AllTasksView { get; init; } = ProjectViews.List;
+
     public CloudSettings Cloud { get; init; } = new();
 }
 

@@ -47,7 +47,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-today", "main-day", "main-day-drag", "main-inbox", "main-upcoming", "main-project", "main-board", "main-board-drag", "main-board-drag-menu", "main-calendar", "main-calendar-week", "main-task", "main-task-comments", "main-task-attachments", "main-task-history", "main-quick-add", "main-filters",
+        "main-today", "main-day", "main-day-drag", "main-inbox", "main-upcoming", "main-project", "main-board", "main-board-drag", "main-board-drag-menu", "main-calendar", "main-calendar-week", "main-task", "main-task-comments", "main-task-attachments", "main-task-history", "main-quick-add", "main-filters", "main-filters-board", "main-filters-calendar",
         "main-label", "main-completed", "main-projects", "main-project-form", "main-labels", "main-label-form",
         "main-libraries", "main-library-form", "main-library-connection", "main-library-matdo", "quick-add-window",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
@@ -341,6 +341,11 @@ internal static class Snapshot
 
         window.ShowFilters();
         Shot("main-filters");
+        window.FiltersPage.SetView(ProjectViews.Board);
+        Shot("main-filters-board");
+        window.FiltersPage.SetView(ProjectViews.Calendar);
+        Shot("main-filters-calendar");
+        window.FiltersPage.SetView(ProjectViews.List);
         window.ShowLabel(LabelService.List().First(label => label.Name == T("wichtig", "important")).Id);
         Shot("main-label");
         window.ShowCompleted();
