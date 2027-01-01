@@ -260,6 +260,9 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal(("Stammtisch", "m:1:3x5", DayOfWeek.Friday), (third.Content, third.Recurrence, third.DueDate!.Value.DayOfWeek));
         var eve = await QuickAddService.AddAsync("Baum jeden 24.12.");
         Assert.Equal(("Baum", "y:1", 12, 24), (eve.Content, eve.Recurrence, eve.DueDate!.Value.Month, eve.DueDate!.Value.Day));
+        // any ending of "jede" before a number (MatDo.Domain 1.6.1)
+        var washer = await QuickAddService.AddAsync("Waschmaschine reinigen jede 3 Monate");
+        Assert.Equal(("Waschmaschine reinigen", "m:3"), (washer.Content, washer.Recurrence));
 
         var preview = QuickAddService.Preview("Milch morgen #Haus");
         Assert.Contains(preview.Marks, mark => mark.Kind == MatDo.Domain.Parsing.TokenKind.Date);
