@@ -255,6 +255,12 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal(("Müll", AppClock.Today.AddDays(1)), (tomorrow.Content, tomorrow.DueDate!.Value));
         Assert.Null((await QuickAddService.AddAsync("Fr. Müller anrufen")).DueDate);
 
+        // an ordinal before a weekday is that weekday of the month, not a day of the month (MatDo.Domain 1.6); a day of the year is its first date
+        var third = await QuickAddService.AddAsync("Stammtisch every 3rd friday");
+        Assert.Equal(("Stammtisch", "m:1:3x5", DayOfWeek.Friday), (third.Content, third.Recurrence, third.DueDate!.Value.DayOfWeek));
+        var eve = await QuickAddService.AddAsync("Baum jeden 24.12.");
+        Assert.Equal(("Baum", "y:1", 12, 24), (eve.Content, eve.Recurrence, eve.DueDate!.Value.Month, eve.DueDate!.Value.Day));
+
         var preview = QuickAddService.Preview("Milch morgen #Haus");
         Assert.Contains(preview.Marks, mark => mark.Kind == MatDo.Domain.Parsing.TokenKind.Date);
         Assert.Contains(preview.Marks, mark => mark.Kind == MatDo.Domain.Parsing.TokenKind.Project);
