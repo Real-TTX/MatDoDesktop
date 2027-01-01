@@ -20,7 +20,8 @@ namespace MatDo.Controls;
 /// section, <see cref="TaskService.MoveToSectionAsync"/>), to another place in its column (= the order) or onto Eingang, Heute or a project of the menu
 /// (<see cref="TaskDrag"/>: the card follows the pointer, a line shows its place); with the keyboard Alt+←/→ moves it to the next
 /// column and Alt+↑/↓ within its column. „Aufgabe hinzufügen“ under a column opens the quick add with the project and that section; „Spalte hinzufügen“ makes a
-/// section. Colours only from MatDesktop (the labels' own colours as data).
+/// section. Colours only from MatDesktop (the labels' own colours as data). The board of all tasks (<see cref="ShowProjects"/>, Filter &amp; Labels) has a column per
+/// project instead: a card dropped there moves to that project, its place is the one of the order of the page.
 /// </summary>
 internal sealed class TaskBoard : UserControl
 {
@@ -57,17 +58,22 @@ internal sealed class TaskBoard : UserControl
 
     private sealed record Card(TaskRow Row, Border Border, Button Check);
 
-    private sealed record Column(ProjectSection? Section, Border Frame, StackPanel Cards, List<Card> Items);
+    private sealed record Column(ProjectSection? Section, TaskProject Project, bool IsProject, Border Frame, StackPanel Cards, List<Card> Items)
+    {
+        public string Name => IsProject ? ProjectService.NameOf(Project) : Section?.Name ?? NoSection;
+
+        public bool Holds(TaskItem task) => IsProject ? task.ProjectId == Project.Id : task.SectionId == Section?.Id;
+    }
 
     // ---- For tests -----------------------------------------------------------------------------------------------------
 
-    public IReadOnlyList<string> ColumnNames => [.. _shown.Select(column => column.Section?.Name ?? NoSection)];
+    public IReadOnlyList<string> ColumnNames => [.. _shown.Select(column => column.Name)];
 
-    public IReadOnlyList<string> CardsOf(string column) => [.. _shown.First(c => (c.Section?.Name ?? NoSection) == column).Items.Select(card => card.Row.Task.Content)];
+    public IReadOnlyList<string> CardsOf(string column) => [.. _shown.First(c => c.Name == column).Items.Select(card => card.Row.Task.Content)];
 
     public Control? CardOf(string taskId) => _shown.SelectMany(column => column.Items).FirstOrDefault(card => card.Row.Task.Id == taskId)?.Border;
 
-    public Button? AddButtonOf(string column) => _shown.FirstOrDefault(c => (c.Section?.Name ?? NoSection) == column)?.Frame.GetVisualDescendants().OfType<Button>().LastOrDefault(b => b.Tag is "add");
+    public Button? AddButtonOf(string column) => _shown.FirstOrDefault(c => c.Name == column)?.Frame.GetVisualDescendants().OfType<Button>().LastOrDefault(b => b.Tag is "add");
 
     public static string NoSection => T("Ohne Abschnitt", "No section");
 
@@ -81,9 +87,7 @@ internal sealed class TaskBoard : UserControl
         _shown.Clear();
         foreach (var group in groups)
         {
-            var column = BuildColumn(project, group, today, writable);
-            _shown.Add(column);
-            _columns.Children.Add(column.Frame);
+            Add(BuildColumn(project, group.Section, isProject: false, group.Rows, today, writable));
         }
 
         var addColumn = Ui.Button("plus", T("Spalte hinzufügen", "Add column")).Themed("MatButton.Ghost");
@@ -93,13 +97,34 @@ internal sealed class TaskBoard : UserControl
         _columns.Children.Add(new Border { Width = ColumnWidth * 0.7, Child = addColumn });
     }
 
-    private Column BuildColumn(TaskProject project, TaskGroup group, DateOnly today, bool writable)
+    /// <summary>The board of all tasks: a column per project.</summary>
+    public void ShowProjects(IReadOnlyList<ProjectTasks> projects)
     {
-        var name = group.Section?.Name ?? NoSection;
+        var today = AppClock.Today;
+        var writable = LibraryService.CanWrite;
+        _columns.Children.Clear();
+        _shown.Clear();
+        foreach (var (project, rows) in projects)
+        {
+            Add(BuildColumn(project, null, isProject: true, rows, today, writable));
+        }
+    }
+
+    private void Add(Column column)
+    {
+        _shown.Add(column);
+        _columns.Children.Add(column.Frame);
+    }
+
+    private Column BuildColumn(TaskProject project, ProjectSection? of, bool isProject, IReadOnlyList<TaskRow> rows, DateOnly today, bool writable)
+    {
+        var cards = new StackPanel { Spacing = 8, MinHeight = 48 };
+        var column = new Column(of, project, isProject, null!, cards, []);
+        var name = column.Name;
         var title = new TextBlock { Text = name, FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsMd, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        var count = new TextBlock { Text = group.Rows.Count.ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }.Themed("MatText.Muted");
+        var count = new TextBlock { Text = rows.Count.ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }.Themed("MatText.Muted");
         var head = new DockPanel { Margin = new Thickness(4, 0, 0, 8), LastChildFill = true };
-        if (group.Section is { } section && Sections is { } actions)
+        if (of is { } section && Sections is { } actions)
         {
             var more = new Button { Content = new MatIcon { Icon = "more-horizontal", Size = 16 }, Padding = new Thickness(4), IsEnabled = writable }.Themed("MatButton.Icon");
             AutomationProperties.SetName(more, F("Abschnitt „{0}“", "Section “{0}”", section.Name));
@@ -115,9 +140,7 @@ internal sealed class TaskBoard : UserControl
 
         head.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { title, count } });
 
-        var cards = new StackPanel { Spacing = 8, MinHeight = 48 };
-        var column = new Column(group.Section, null!, cards, []);
-        foreach (var row in group.Rows)
+        foreach (var row in rows)
         {
             var card = BuildCard(row, today, writable);
             column.Items.Add(card);
@@ -129,7 +152,7 @@ internal sealed class TaskBoard : UserControl
         add.IsEnabled = writable;
         add.HorizontalAlignment = HorizontalAlignment.Left;
         add.Margin = new Thickness(0, 6, 0, 0);
-        add.Flyout = QuickAddFlyout(new QuickAddDefaults(ProjectId: project.Id, SectionId: group.Section?.Id), F("in „{0}“", "in “{0}”", name));
+        add.Flyout = QuickAddFlyout(new QuickAddDefaults(ProjectId: project.Id, SectionId: of?.Id), F("in „{0}“", "in “{0}”", name));
 
         var frame = new Border
         {
@@ -204,7 +227,7 @@ internal sealed class TaskBoard : UserControl
 
     /// <summary>The columns a card can be moved to from its menu.</summary>
     private Func<IReadOnlyList<(string Name, Func<Task> Move)>> Targets(TaskItem task) => () =>
-        [.. _shown.Where(column => column.Section?.Id != task.SectionId).Select(column => (column.Section?.Name ?? NoSection, (Func<Task>)(() => MoveCardAsync(task.Id, column, null))))];
+        [.. _shown.Where(column => !column.Holds(task)).Select(column => (column.Name, (Func<Task>)(() => MoveCardAsync(task.Id, column, null))))];
 
     private static MenuItem Item(string header, string icon, Func<Task> action, bool isEnabled = true) => new()
     {
@@ -288,7 +311,7 @@ internal sealed class TaskBoard : UserControl
     /// <summary>A card into a column at a place (null: at its end): the section when it changes, then the order of that column.</summary>
     public async Task MoveCardAsync(string taskId, string? column, int? place)
     {
-        if (_shown.FirstOrDefault(c => (c.Section?.Name ?? NoSection) == column) is { } target)
+        if (_shown.FirstOrDefault(c => c.Name == column) is { } target)
         {
             await MoveCardAsync(taskId, target, place);
         }
@@ -303,10 +326,16 @@ internal sealed class TaskBoard : UserControl
 
         var order = target.Items.Select(card => card.Row.Task.Id).Where(id => id != taskId).ToList();
         order.Insert(Math.Clamp(place ?? order.Count, 0, order.Count), taskId);
-        var moved = await RunAsync(() => TaskService.MoveToSectionAsync(task, target.Section?.Id, order));
-        if (moved && Message is not null && task.SectionId != target.Section?.Id)
+        if (target.IsProject && target.Holds(task))
         {
-            Message.Show(F("„{0}“ ist jetzt in „{1}“.", "“{0}” is now in “{1}”.", task.Content, target.Section?.Name ?? NoSection), InfoSeverity.Success);
+            // in its own project a card has the place of the order of the page
+            return;
+        }
+
+        var moved = await RunAsync(() => target.IsProject ? TaskService.MoveToProjectAsync(task, target.Project.Id) : TaskService.MoveToSectionAsync(task, target.Section?.Id, order));
+        if (moved && Message is not null && !target.Holds(task))
+        {
+            Message.Show(F("„{0}“ ist jetzt in „{1}“.", "“{0}” is now in “{1}”.", task.Content, target.Name), InfoSeverity.Success);
         }
 
         Ui.Post(() => (CardOf(taskId) as InputElement)?.Focus());
@@ -360,8 +389,8 @@ internal sealed class TaskBoard : UserControl
 
         var place = PlaceIn(target, card, position);
         var from = _shown.First(c => c.Items.Contains(card));
-        drag.SetHint(target == from ? null : target.Section?.Name ?? NoSection);
-        if (target == from && place == from.Items.IndexOf(card))
+        drag.SetHint(target == from ? null : target.Name);
+        if (target.IsProject || target == from && place == from.Items.IndexOf(card))
         {
             drag.HideLine();
             return;

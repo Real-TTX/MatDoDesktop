@@ -43,6 +43,38 @@ public sealed class ProjectViewTests : IDisposable
     }
 
     [Fact]
+    public async Task The_board_and_the_calendar_of_all_tasks_follow_the_filter()
+    {
+        await _data.OpenNewAsync();
+        var haus = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Haus" }, null);
+        var garten = await ProjectService.SaveAsync(ProjectService.New() with { Name = "Garten" }, null);
+        await ProjectService.SaveAsync(ProjectService.New() with { Name = "Leer" }, null);
+        var day = AppClock.Today.AddDays(1);
+        var beet = await TaskService.SaveAsync(TaskService.New() with { Content = "Beet", ProjectId = garten.Id, DueDate = day }, null);
+        await TaskService.SaveAsync(TaskService.New() with { Content = "Erde", ParentId = beet.Id }, null);
+        var fenster = await TaskService.SaveAsync(TaskService.New() with { Content = "Fenster", ProjectId = haus.Id }, null);
+
+        // a column per project with a task, the inbox always; a sub-task is no card of its own
+        var board = TaskService.BoardOf(new TaskFilter());
+        Assert.Equal(["Garten", "Haus"], board.Skip(1).Select(column => column.Project.Name).Order());
+        Assert.True(board[0].Project.IsInbox);
+        Assert.Equal(["Beet"], board.First(column => column.Project.Id == garten.Id).Rows.Select(row => row.Task.Content));
+
+        // with a filter every task that matches, only its projects
+        var found = TaskService.BoardOf(new TaskFilter(Text: "erde"));
+        Assert.Equal(["Garten"], found.Select(column => column.Project.Name));
+        Assert.Equal(["Erde"], found[0].Rows.Select(row => row.Task.Content));
+
+        var (days, undated) = TaskService.CalendarOf(new TaskFilter(), MatDo.Domain.Calendar.ProjectCalendar.Week, day);
+        Assert.Equal(["Beet"], days.First(value => value.Date == day).Items.Select(item => item.Row.Task.Content));
+        Assert.Equal(["Fenster"], undated.Select(row => row.Task.Content));
+
+        // checked off: gone from both, whatever the list shows
+        await TaskService.CompleteAsync(fenster);
+        Assert.DoesNotContain(TaskService.BoardOf(new TaskFilter(IncludeCompleted: true)), column => column.Project.Id == haus.Id);
+    }
+
+    [Fact]
     public async Task A_card_moved_into_another_column_takes_its_sub_tasks_and_the_order_of_the_column()
     {
         await _data.OpenNewAsync();

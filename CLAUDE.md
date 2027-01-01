@@ -184,8 +184,12 @@ docs/                 CONCEPT.md, FORMAT.md, ATTACHMENTS.md, MATDO-API.md, image
   (the top tasks of `OfProject`), `MoveToSectionAsync` (sub-tasks along, a sub-task becomes a task, then the column's order). Calendar:
   `ProjectCalendar` (MatDo.Domain 1.1, `MatDo.Domain.Calendar`; `CalendarDay`/`CalendarItem` are global aliases for this app's `TaskRow` in Directory.Build.props), `TaskService.CalendarOf`,
   `ScheduleOnAsync` (keeps time and rule = this date only; `SetDueAsync` of the menus still snaps a repeating task to its rule's next day). Month
-  or week: `AppSettings.CalendarWeek` of this computer. A drag goes only to what is on the screen (no scrolling while dragging): the menu's „Kein
+  or week: `AppSettings.CalendarWeek` of this computer; the title of a task is cut at the edge of its day. A drag goes only to what is on the screen (no scrolling while dragging): the menu's „Kein
   Datum“ and Alt+arrows reach the rest.
+- **Views of all tasks** (`FiltersPage`, 1.1.2027, as MatDo's "Filter & Suche"): the same switch (`Controls/ViewSwitch`, one for both pages), here this computer's choice
+  (`AppSettings.AllTasksView`, also in `SettingsService.Remember`; a project keeps its own). Board: `TaskService.BoardOf(TaskFilter)` – a column per project with a
+  task (the inbox always while nothing is filtered), a card into another column = `MoveToProjectAsync`, no order of its own. Calendar: `TaskService.CalendarOf(TaskFilter, …)`.
+  With nothing filtered a sub-task is no card of its own, with a filter every task that matches is one.
 - **How long a task takes and the timeline of Heute** (25.12.2026, MatDo.Domain 1.4): `TaskItem.DurationMinutes` (1–1440, also without a date) and `PlannedAt` (the
   time of just this occurrence of a repeating task, valid only on its date). **Read `task.Time`, never `DueTime`, for where a task stands now** (rows, order, calendar,
   reminders; `DueTime` is the task's own time: the form, later occurrences); `TaskService.Check` ends `PlannedAt` with every other date, time or rule.
